@@ -113,20 +113,23 @@ namespace TransitPlanner.Systems {
                         if (slot == 0) continue;
                         if (departure < slot) SetDeparture(em, vehicle, slot);
                         trip.m_Slot = slot;
+                        if (TimetableEvents.HasListeners) TimetableEvents.Raise(new TimetableEvent { Kind = TimetableEventKind.SlotAssigned, Line = line, Vehicle = vehicle, Waypoint = index, Due = slot, Late = late });
                         if (measured) Record(punct, hour, late);
                     } else if (points.IsCreated && trip.m_Slot != 0) {
                         var found = -1;
-                        for (var i = 0; i < points.Length; i++) if (points[i].m_Waypoint == index) { found = i; break; }
+                        for (var i = 0; i < points.Length; i++) if (points[i].m_Waypoint == index && points[i].ActiveAt(now)) { found = i; break; }
                         if (found < 0) continue;
-                        var due = trip.m_Slot + points[found].m_Offset;
+                        // The offset is clock time after the anchor (day-units); the slot is a simulation frame.
+                        var due = trip.m_Slot + DayClock.ToFrames(points[found].m_Offset);
                         // A slot from an earlier trip (the vehicle joined mid-loop, or was sent
                         // home and back) says nothing about this one: wait for the next anchor.
-                        if (frame > due + TimeSystem.kTicksPerDay / 24) {
+                        if (frame > due + DayClock.ToFrames(TimeSystem.kTicksPerDay / 24)) {
                             trip.m_Slot = 0;
                             em.SetComponentData(vehicle, trip);
                             continue;
                         }
                         if (departure < due) SetDeparture(em, vehicle, due);
+                        if (TimetableEvents.HasListeners) TimetableEvents.Raise(new TimetableEvent { Kind = TimetableEventKind.HeldAtTimingPoint, Line = line, Vehicle = vehicle, Waypoint = index, Due = due, Late = frame > due ? frame - due : 0 });
                         Record(punct, hour, frame > due ? frame - due : 0);
                     } else {
                         continue;
@@ -148,30 +151,32 @@ namespace TransitPlanner.Systems {
                                      DynamicBuffer<TP_TimetableDeparture> list, DynamicBuffer<TP_ClosedPeriod> closed, in TP_LineSchedule schedule, uint frame, uint now,
                                      out uint late, out bool measured) {
             late = 0; measured = false;
+            // Grid times (waits, intervals, tolerance) are day-units; m_LastSlot, frame and the
+            // returned slot are simulation frames. DayClock converts (≠ 1 under a slower-time mod).
             var day      = (uint)TimeSystem.kTicksPerDay;
-            var interval = TimetableMath.IntervalAt(tt, bands, bandsOn, list, now);
+            var interval = TimetableMath.IntervalAt(tt, bands, bandsOn, list, now, schedule.RealScale);
             var resync   = (uint)math.max(1, tt.m_Resync == 0 ? 2 : tt.m_Resync);
 
             // Forget slot memory from an edit (far ahead) or from long ago (the line stalled).
-            if (tt.m_LastSlot > frame + day || (tt.m_LastSlot != 0 && frame > tt.m_LastSlot + resync * interval)) tt.m_LastSlot = 0;
+            if (tt.m_LastSlot > frame + DayClock.ToFrames(day) || (tt.m_LastSlot != 0 && frame > tt.m_LastSlot + DayClock.ToFrames(resync * interval))) tt.m_LastSlot = 0;
 
             var wait = TimetableMath.WaitFrom(tt, bands, bandsOn, list, closed, schedule, now);
             if (wait == uint.MaxValue) return 0;
-            var next = frame + wait;
+            var next = frame + DayClock.ToFrames(wait);
 
             if (tt.m_LastSlot == 0) { tt.m_LastSlot = next; return next; }
 
             // The slot after the last one handed out is this vehicle's.
-            var lastOfDay = (uint)(((long)now - (frame - (long)tt.m_LastSlot)) % day + day) % day;
+            var lastOfDay = (uint)(((long)now - DayClock.ToDay(frame - tt.m_LastSlot)) % day + day) % day;
             var afterLast = TimetableMath.WaitFrom(tt, bands, bandsOn, list, closed, schedule, (lastOfDay + 1) % day);
             if (afterLast == uint.MaxValue) return 0;
-            var due = tt.m_LastSlot + 1 + afterLast;
+            var due = tt.m_LastSlot + DayClock.ToFrames(1 + afterLast);
 
             measured = true;
             if (due >= frame) { tt.m_LastSlot = due; return due; }
 
             late = frame - due;
-            if ((tt.m_Flags & TimetableFlags.LeaveIfLate) != 0 && late <= math.max(tt.m_LateTolerance, 1u)) {
+            if ((tt.m_Flags & TimetableFlags.LeaveIfLate) != 0 && late <= math.max(DayClock.ToFrames((uint)(tt.m_LateTolerance * schedule.RealScale)), 1u)) {
                 tt.m_LastSlot = due;
                 return due; // in the past: vanilla's own departure frame stands, it leaves on time for it
             }
@@ -184,12 +189,13 @@ namespace TransitPlanner.Systems {
             if (em.HasComponent<Game.Vehicles.PublicTransport>(vehicle)) {
                 var pt = em.GetComponentData<Game.Vehicles.PublicTransport>(vehicle);
                 departure = pt.m_DepartureFrame;
-                return (pt.m_State & PublicTransportFlags.Boarding) != 0;
+                // A vehicle leaving its line (sent home, fleet cut) is never held: it would wait on no line.
+                return (pt.m_State & PublicTransportFlags.Boarding) != 0 && (pt.m_State & (PublicTransportFlags.Returning | PublicTransportFlags.AbandonRoute)) == 0;
             }
             if (em.HasComponent<Game.Vehicles.CargoTransport>(vehicle)) {
                 var ct = em.GetComponentData<Game.Vehicles.CargoTransport>(vehicle);
                 departure = ct.m_DepartureFrame;
-                return (ct.m_State & CargoTransportFlags.Boarding) != 0;
+                return (ct.m_State & CargoTransportFlags.Boarding) != 0 && (ct.m_State & (CargoTransportFlags.Returning | CargoTransportFlags.AbandonRoute)) == 0;
             }
             return false;
         }
@@ -206,8 +212,10 @@ namespace TransitPlanner.Systems {
             }
         }
 
-        private static void Record(DynamicBuffer<TP_Punctuality> punct, int hour, uint lateFrames) {
+        private static void Record(DynamicBuffer<TP_Punctuality> punct, int hour, uint lateSimFrames) {
             if (hour >= punct.Length) return;
+            // Lateness is judged and shown on the clock: simulation frames → day-units first.
+            var lateFrames = DayClock.ToDay(lateSimFrames);
             var p      = punct[hour];
             var late   = lateFrames / 60f;
             var onTime = lateFrames <= kOnTimeFrames ? 1f : 0f;

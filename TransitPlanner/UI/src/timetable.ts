@@ -1,4 +1,4 @@
-import { Band, BandMode, LegStat, Schedule, TICKS_PER_DAY, TimetableFlags } from "./types";
+import { Band, BandMode, LegStat, Schedule, simSecondsToFrames, TICKS_PER_DAY, TimetableFlags } from "./types";
 
 // The timetable's departure generator, the same algorithm as Domain/TimetableMath.cs (keep the
 // two in step): frames of the day in, frames of the day out.
@@ -36,8 +36,26 @@ export const waitFrom = (s: Schedule, t: number): number => {
     return Infinity;
 };
 
+/** BandMath.kRealLoopAuto's twin: the real loop is estimated from the line's length. */
+export const REAL_LOOP_AUTO = -1;
+
+/** The real loop in effect, minutes: the one entered, Auto's estimate, or 0 (off). */
+export const effectiveRealLoop = (s: Schedule): number =>
+    s.realLoop > 0 ? s.realLoop : s.realLoop < 0 ? s.realLoopAuto ?? 0 : 0;
+
+/** True when durations are entered in real minutes (a real loop is set or on Auto). */
+export const realMinutes = (s: Schedule): boolean => s.realLoop !== 0;
+
+/** TP_LineSchedule.RealScale's twin: in-game ÷ real loop when a real loop is in effect, else 1. */
+export const realScale = (s: Schedule): number => {
+    const real = effectiveRealLoop(s);
+    return real > 0 && (s.gameLoop ?? 0) > 0 ? (s.gameLoop as number) / real : 1;
+};
+
 const waitRaw = (s: Schedule, t: number): number => {
     t = ((t % DAY) + DAY) % DAY;
+    // Intervals stretch with the real-world loop; First and set times are clock times.
+    const scale = realScale(s);
     if (s.timetableFlags & TimetableFlags.List) {
         if (s.timetableDepartures.length === 0) return Infinity;
         return Math.min(...s.timetableDepartures.map((d) => fwd(t, d % DAY)));
@@ -52,7 +70,7 @@ const waitRaw = (s: Schedule, t: number): number => {
             const since = fwd(b.start, d0);
             const left = len - since;
             if (b.mode === BandMode.Headway && b.headway > 0) {
-                const iv = Math.max(60, Math.floor(b.headway * 60));
+                const iv = Math.max(60, Math.floor(simSecondsToFrames(b.headway * scale)));
                 const off = (iv - (since % iv)) % iv;
                 if (off < left) return waited + off;
             }
@@ -68,7 +86,7 @@ const waitRaw = (s: Schedule, t: number): number => {
                 if (w > 0 && w < until) until = w;
             }
         }
-        const interval = Math.max(60, s.timetableInterval);
+        const interval = Math.max(60, Math.floor(s.timetableInterval * scale));
         const first = s.timetableFirst % DAY;
         let offset: number;
         if (d0 < first) offset = first - d0;
@@ -107,7 +125,7 @@ export const offsetsFromAnchor = (legs: LegStat[], anchor: number, slack: number
     let acc = 0;
     for (let k = 1; k < n; k++) {
         const leg = legs[(anchor + k - 1) % n];
-        acc += (leg.achieved > 0 ? leg.achieved : leg.planned) * 60;
+        acc += simSecondsToFrames(leg.achieved > 0 ? leg.achieved : leg.planned);
         out[(anchor + k) % n] = Math.round(acc * (1 + slack));
     }
     return out;

@@ -55,7 +55,8 @@ namespace TransitPlanner.Systems {
             var action = new UpdateAction(entities.Length, Allocator.Persistent);
             for (var i = 0; i < entities.Length; i++) action.m_UpdateData[i] = ClosedEdge(em, entities[i]);
             m_PathfindQueue.Enqueue(action, default(JobHandle));
-            m_Log.Debug($"Skip stops: closed {entities.Length} stop edge(s) to trips");
+            // No per-update log here: this runs on every headway change of a skipping line, and a
+            // Debug line on the player's logger threw inside UnityLogger (null stdStream) → error popup.
             entities.Dispose();
             em.RemoveComponent<TP_SkipDirty>(m_DirtyQuery);
         }

@@ -80,7 +80,7 @@ export const GroupTabs = ({ cargo, onSelect }: { cargo: boolean; onSelect: (carg
     );
 };
 
-export const TypeSidebar = ({ selected, onSelect }: { selected: TypeSelection; onSelect: (sel: TypeSelection) => void }) => {
+export const TypeSidebar = ({ selected, onSelect, onHover, onLeave }: { selected: TypeSelection; onSelect: (sel: TypeSelection) => void; onHover?: (sel: TypeSelection) => void; onLeave?: () => void }) => {
     const page = vanilla.overviewPage;
     const { TransportTypeItem, PanelSection } = vanilla;
     const passenger = useValue(passengerTypes$);
@@ -92,19 +92,24 @@ export const TypeSidebar = ({ selected, onSelect }: { selected: TypeSelection; o
             if (type === undefined) return null;
             const sel = { type, cargo: isCargo };
             return (
-                <TransportTypeItem
-                    key={`${isCargo}:${t.id}`}
-                    type={t}
-                    cargo={isCargo}
-                    selected={sameType(sel, selected)}
-                    onSelect={() => onSelect(sel)}
-                />
+                <div key={`${isCargo}:${t.id}`} onMouseEnter={onHover ? () => onHover(sel) : undefined} onMouseLeave={onLeave}>
+                    <TransportTypeItem
+                        type={t}
+                        cargo={isCargo}
+                        selected={sameType(sel, selected)}
+                        onSelect={() => onSelect(sel)}
+                    />
+                </div>
             );
         });
 
     return (
-        <PanelSection theme={vanilla.panelSection} className={classNames(page.types, styles.fleetTypes)}>
-            {selected.cargo ? items(cargo, true) : items(passenger, false)}
-        </PanelSection>
+        <>
+            {/* Holds the collapsed strip's place: the column itself floats, so opening it moves nothing else. */}
+            <div className={styles.typeRailSpace} />
+            <PanelSection theme={vanilla.panelSection} className={classNames(page.types, styles.fleetTypes)}>
+                {selected.cargo ? items(cargo, true) : items(passenger, false)}
+            </PanelSection>
+        </>
     );
 };

@@ -3,7 +3,7 @@ import { LocalizedEntityName } from "cs2/l10n";
 import { Scrollable } from "cs2/ui";
 import classNames from "classnames";
 import { goTo } from "../bindings";
-import { formatTimeOfDay, framesToMinutes, NetLine, NetStop, Network, secondsToMinutes, TICKS_PER_DAY } from "../types";
+import { simSecondsToFrames, formatTimeOfDay, framesToMinutes, NetLine, NetStop, Network, secondsToMinutes, TICKS_PER_DAY } from "../types";
 import { vanilla } from "../vanilla";
 import { FlatButton } from "./flat-button";
 import dd from "./model-dropdown.module.scss";
@@ -70,7 +70,7 @@ const board = (net: Network, stopIdx: number, from: number, hour: number | null,
             // Planned seconds from the anchor round the loop to this stop, as frames.
             let secs = 0;
             for (let k = l.anchorStop; k !== pos; k = (k + 1) % l.stops.length) secs += l.legDurations?.[k] ?? 0;
-            const offset = secs * 60;
+            const offset = simSecondsToFrames(secs);
             const times = l.departures.map((d) => (d + offset) % TICKS_PER_DAY).sort((a, b) => a - b);
             const next = times.filter((t) => t >= from).concat(times.map((t) => t + TICKS_PER_DAY));
             for (const t of next.slice(0, 4)) rows.push({ line: l, at: t, every: null });

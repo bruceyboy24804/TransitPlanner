@@ -4,6 +4,7 @@ import { PlannerButton } from "./components/planner-button";
 import { PlannerPanel } from "./components/planner-panel";
 import { EncyclopediaPanel } from "./components/encyclopedia";
 import { InfomodeItemExtend } from "./components/infomode-item";
+import { InfoSectionsExtend } from "./components/info-section";
 import { extraModules, extraThemes } from "./vanilla";
 
 const register: ModRegistrar = (moduleRegistry) => {
@@ -23,6 +24,15 @@ const register: ModRegistrar = (moduleRegistry) => {
         "game-ui/game/components/infoviews/active-infoview-panel/components/infomode-item/infomode-item.tsx",
         "InfomodeItem",
         InfomodeItemExtend,
+    );
+
+    // Our section in the game's selected-info panel (lines, stops, vehicles), rendered by the
+    // panel's map of section components keyed on the C# section's type name.
+    moduleRegistry.extend(
+        "game-ui/game/components/selected-info-panel/selected-info-sections/selected-info-sections.tsx",
+        "selectedInfoSectionComponents",
+        // The typings only know component exports; this one is a map.
+        InfoSectionsExtend as any,
     );
 
     // Registration is otherwise silent, and a silent no-op is indistinguishable from a bundle that

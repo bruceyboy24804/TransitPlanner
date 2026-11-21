@@ -1,0 +1,142 @@
+// The Dispatch view's departure boards, after TPF's Timetables (Swiss SBB split-flap tiles, UK
+// National Rail dot-matrix panels, German DB blue slabs). Borders and radii are longhands (a var()
+// in a shorthand drops the whole declaration).
+
+@mixin radius($r) {
+    border-top-left-radius: $r; border-top-right-radius: $r; border-bottom-left-radius: $r; border-bottom-right-radius: $r;
+}
+@mixin clip { overflow: hidden; white-space: nowrap; text-overflow: ellipsis; }
+
+$red: rgb(255, 100, 80);
+$sbbOrange: rgb(242, 166, 51);
+$amber: rgb(255, 170, 40);
+
+// Inside the panel's Scrollable every div computes display: block (measured live), not the
+// engine's flex default: everything here is made flex. Direction is NOT set here: a descendant
+// rule outranks a single class, and setting it here overrode every row below (the UK panels
+// stacked into one column). Each container states its own direction.
+.host, .host div, .host span { display: flex; }
+
+.host { flex-direction: row; align-items: stretch; margin: 6rem 8rem 8rem 8rem; min-height: 470rem; }
+
+// --- The stop list and the board picker -------------------------------------------------------
+
+.side { flex-direction: column; width: 220rem; flex: 0 0 220rem; margin-right: 10rem; }
+.sideHead { flex-direction: column; margin-bottom: 6rem; }
+.picker {
+    flex-direction: row; padding: 4rem 8rem; margin-bottom: 2rem; font-size: 12rem; color: rgba(255, 255, 255, 0.6);
+    background-color: rgba(255, 255, 255, 0.04); @include radius(3rem);
+    &:hover { color: rgb(255, 255, 255); }
+}
+.pickerOn { @extend .picker; color: rgb(255, 255, 255); background-color: var(--accentColorNormal); }
+.sideList { max-height: 400rem; }
+.sideRow {
+    flex-direction: row; align-items: center; height: 30rem; padding: 0 6rem 0 8rem; margin-bottom: 2rem; font-size: 13rem;
+    color: rgba(255, 255, 255, 0.85); background-color: rgba(255, 255, 255, 0.03); @include radius(3rem);
+    border-left-width: 3rem; border-left-style: solid; border-left-color: rgba(0, 0, 0, 0);
+    &:hover { background-color: rgba(255, 255, 255, 0.08); }
+}
+.sideRowOn { @extend .sideRow; color: rgb(255, 255, 255); background-color: rgba(120, 180, 255, 0.2); border-left-color: rgb(120, 180, 255); }
+.sideNum { width: 20rem; flex: 0 0 20rem; font-size: 11rem; color: rgba(255, 255, 255, 0.45); }
+.sideRows { flex-direction: column; width: 100%; }
+.sideName { flex-direction: row; flex: 1 1 0; min-width: 0; margin-right: 4rem; @include clip; }
+.stopPager {
+    flex-direction: row; align-items: center; height: 28rem; margin-bottom: 6rem; background-color: rgba(255, 255, 255, 0.08);
+    @include radius(14rem);
+}
+.stopArrow {
+    width: 32rem; height: 28rem; flex: 0 0 32rem; align-items: center; justify-content: center; @include radius(14rem);
+    &:hover { background-color: rgba(255, 255, 255, 0.12); }
+}
+.stopArrowIcon { width: 12rem; height: 12rem; background-color: rgb(255, 255, 255); mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
+.stopPagerText { flex: 1 1 0; justify-content: center; font-size: 12rem; color: rgb(255, 255, 255); }
+.sideGo { width: 24rem; height: 24rem; flex: 0 0 24rem; align-items: center; justify-content: center; opacity: 0.55; @include radius(3rem); &:hover { opacity: 1; background-color: rgba(255, 255, 255, 0.1); } }
+.sideGoIcon { width: 14rem; height: 14rem; background-color: rgb(255, 255, 255); mask-size: contain; mask-repeat: no-repeat; mask-position: center; }
+
+.main { flex-direction: column; flex: 1 1 auto; }
+.frame {
+    flex-direction: column; flex: 1 1 auto; padding: 10rem; background-color: rgb(14, 18, 28);
+    border-top-width: 3rem; border-bottom-width: 3rem; border-left-width: 3rem; border-right-width: 3rem;
+    border-style: solid; border-color: rgb(30, 36, 50); @include radius(6rem);
+}
+.under { flex-direction: row; align-items: center; margin-top: 8rem; font-size: 12rem; color: rgba(255, 255, 255, 0.6); }
+.underSide { flex: 1 1 0; flex-direction: row; align-items: center; }
+.clock { font-size: 20rem; color: rgb(255, 255, 255); letter-spacing: 1rem; }
+.action {
+    margin-right: 8rem; padding: 3rem 10rem; color: rgb(255, 255, 255);
+    background-color: var(--accentColorNormal); @include radius(3rem);
+}
+
+// --- Shared states -----------------------------------------------------------------------------
+
+.late { color: $red; }
+.dim { opacity: 0.6; }
+.due { animation-name: tpBoardBlink; animation-duration: 1s; animation-iteration-count: infinite; }
+@keyframes tpBoardBlink { 0% { opacity: 1; } 50% { opacity: 0.25; } 100% { opacity: 1; } }
+.flip { animation-name: tpBoardFlip; animation-duration: 0.35s; animation-timing-function: ease-out; }
+@keyframes tpBoardFlip { 0% { opacity: 0; transform: translateY(-8rem); } 100% { opacity: 1; transform: translateY(0); } }
+
+// --- Swiss SBB: navy split-flap tiles ----------------------------------------------------------
+
+.sbb { flex-direction: column; background-color: rgb(16, 30, 72); padding: 10rem 12rem; @include radius(4rem); }
+.sbbHead { flex-direction: row; align-items: flex-end; height: 56rem; padding-bottom: 8rem; }
+.sbbHeadLeft { width: 230rem; }
+.sbbTitle { flex: 1 1 0; font-size: 30rem; font-weight: bold; color: rgb(236, 240, 248); }
+.sbbRow { flex-direction: row; height: 32rem; margin-bottom: 4rem; }
+.tile {
+    flex-direction: row; align-items: center; height: 32rem; margin-right: 5rem; padding: 0 6rem;
+    font-size: 17rem; color: rgb(236, 240, 248); @include clip;
+    background-color: rgb(26, 44, 98);
+    border-top-width: 1rem; border-bottom-width: 1rem; border-left-width: 1rem; border-right-width: 1rem;
+    border-style: solid; border-color: rgb(40, 62, 128); @include radius(2rem);
+}
+.sbbLine { width: 140rem; }
+.sbbTime { width: 74rem; }
+.sbbVia { flex: 1 1 0; }
+.sbbVia2 { flex: 1 1 0; }
+.sbbDest { flex: 1.3 1 0; }
+.sbbNum { width: 36rem; justify-content: flex-end; }
+.sbbInfo { width: 100rem; margin-right: 0; }
+.orange { color: $sbbOrange; }
+
+// --- UK National Rail: dot-matrix panels -------------------------------------------------------
+
+.uk { flex-direction: row; background-color: rgb(8, 8, 8); padding: 6rem; @include radius(4rem); }
+.ukPanel {
+    flex-direction: column; flex: 1 1 0; margin-right: 6rem; padding: 12rem 10rem; background-color: rgb(18, 16, 12);
+    border-left-width: 2rem; border-left-style: solid; border-left-color: rgb(34, 30, 24);
+    &:hover { background-color: rgb(26, 22, 14); }
+}
+.ukStrip {
+    flex-direction: row; align-items: center; height: 24rem; margin-bottom: 4rem; padding: 0 4rem;
+    font-size: 15rem; color: $amber; @include clip;
+    background-color: rgba(255, 170, 40, 0.07);
+}
+.ukGrow { flex-direction: row; flex: 1 1 auto; @include clip; }
+.ukDim { opacity: 0.7; font-size: 12rem; }
+
+// --- German DB: blue slabs of two departures, a white badge per pair ----------------------------
+
+.db { flex-direction: column; background-color: rgb(10, 14, 40); padding: 10rem 12rem; @include radius(4rem); }
+.dbTitle { flex-direction: row; align-items: flex-end; padding: 4rem 6rem 10rem 6rem; }
+.dbBig { font-size: 34rem; font-weight: bold; color: rgb(240, 240, 248); margin-right: 14rem; }
+.dbItalic { font-size: 22rem; font-style: italic; color: rgb(220, 224, 240); padding-bottom: 3rem; }
+.dbCols { flex-direction: row; align-items: flex-end; padding: 0 6rem 6rem 6rem; color: rgb(220, 224, 240); }
+.dbColBig { font-size: 16rem; margin-right: 6rem; }
+.dbColSmall { font-size: 11rem; font-style: italic; opacity: 0.8; }
+.dbSlab {
+    flex-direction: row; margin-bottom: 8rem; padding: 4rem 6rem; background-color: rgb(40, 66, 210);
+    border-top-width: 1rem; border-top-style: solid; border-top-color: rgb(70, 96, 230);
+}
+.dbTimes { flex-direction: column; width: 60rem; }
+.dbBadge { flex-direction: column; width: 100rem; margin-right: 6rem; padding: 0 6rem; background-color: rgb(255, 255, 255); }
+.dbBadge .dbLine { color: rgb(30, 50, 170); }
+.dbBadgeCol { width: 106rem; }
+.dbRest { flex-direction: column; flex: 1 1 auto; }
+.dbLine { flex-direction: row; align-items: center; height: 26rem; font-size: 17rem; color: rgb(248, 248, 255); @include clip; }
+.dbTime { width: 60rem; flex-direction: row; align-items: baseline; }
+.dbVia { flex: 1 1 0; flex-direction: row; align-items: baseline; @include clip; padding-right: 8rem; }
+.dbDest { flex: 1 1 0; flex-direction: row; align-items: baseline; @include clip; padding-right: 8rem; }
+.dbNum { width: 70rem; flex-direction: row; align-items: baseline; }
+.dbInfo { width: 80rem; flex-direction: row; justify-content: flex-end; }
+.dbSlab .late { color: rgb(255, 230, 120); }

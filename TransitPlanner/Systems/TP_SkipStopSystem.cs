@@ -112,7 +112,7 @@ namespace TransitPlanner.Systems {
                 ecb.AddComponent<TP_SkipDirty>(wp);
                 on++;
             }
-            if (on + off + detached > 0) m_Log.Debug($"Skip stops: {on} started, {off} ended, {detached} detached");
+            if (on + off + detached > 0) m_Log.Info($"Skip stops: {on} started, {off} ended, {detached} detached");
         }
 
         /// <summary>Makes the stop a corner for every vehicle AI: Connected points at nothing.</summary>

@@ -146,6 +146,31 @@ namespace TransitPlanner.Domain {
         public bool force;
     }
 
+    /// <summary>A passenger transport type with lines in the city, for the line overlay's filter.</summary>
+    public class LineOverlayType {
+        /// <summary><c>TransportType</c> as int; its bit in <see cref="LineOverlayDto.hiddenTypes"/>.</summary>
+        public int type;
+        public string name;
+        public int lines;
+    }
+
+    /// <summary>The bold line overlay's settings (Setting.LineOverlay*), both ways.</summary>
+    public class LineOverlayDto {
+        /// <summary>LineOverlayMode: 0 off, 1 in transport views, 2 always.</summary>
+        public int mode;
+        public int width = 100;
+        public bool schedule;
+        /// <summary>LineOverlayColorMode: 0 line, 1 load, 2 lateness.</summary>
+        public int color;
+        public bool vehicles = true;
+        public bool stops = true;
+        public bool arrows;
+        /// <summary>Bit (1 &lt;&lt; TransportType) set = that type's lines are not drawn.</summary>
+        public int hiddenTypes;
+        /// <summary>Read-only: types with passenger lines in the city.</summary>
+        public LineOverlayType[] types = System.Array.Empty<LineOverlayType>();
+    }
+
     /// <summary>Live figures for the infoview's legend rows.</summary>
     public class InfoviewStats {
         public int stops;
@@ -167,6 +192,25 @@ namespace TransitPlanner.Domain {
         public int boarding;
         public int held;
         public int bunched;
+        /// <summary>Per passenger transport type, for the infoview's summary table (the Transport infoview's shape).</summary>
+        public TypeSummary[] types = System.Array.Empty<TypeSummary>();
+    }
+
+    /// <summary>One row of the infoview summary: a passenger transport type's lines, vehicles and load.</summary>
+    public class TypeSummary {
+        /// <summary><c>TransportType</c> name (matches cs2/bindings transport.passengerTypes$ ids, for the icon).</summary>
+        public string id;
+        public int lines;
+        /// <summary>Vehicles running now / the fleet the schedules ask for.</summary>
+        public int vehicles;
+        public int riders;
+        public int capacity;
+        /// <summary>People waiting at this type's stops.</summary>
+        public int waiting;
+        /// <summary>A cargo type's row (cargo routes; riders / capacity are cargo).</summary>
+        public bool cargo;
+        /// <summary>Lines short of vehicles (NotEnoughVehicles).</summary>
+        public int shortLines;
     }
 
     public class Network {
@@ -174,8 +218,30 @@ namespace TransitPlanner.Domain {
         public int type;
         public bool cargo;
         public NetStop[] stops = System.Array.Empty<NetStop>();
+        /// <summary>Live numbers per line; <see cref="NetLine.path"/> / <see cref="NetLine.legStarts"/> are empty here and come from <see cref="NetShape"/>.</summary>
         public NetLine[] lines = System.Array.Empty<NetLine>();
         public NetDepot[] depots = System.Array.Empty<NetDepot>();
+        /// <summary>Empty: districts ride on <see cref="NetShape"/>.</summary>
+        public NetDistrict[] districts = System.Array.Empty<NetDistrict>();
+    }
+
+    /// <summary>One line's drawn geometry (see <see cref="NetLine.path"/>).</summary>
+    public class NetShapeLine {
+        public Entity entity;
+        public float[] path = System.Array.Empty<float>();
+        public int[] legStarts = System.Array.Empty<int>();
+    }
+
+    /// <summary>
+    /// The network's geometry, split off <see cref="Network"/>: it only changes when a line or a
+    /// district is drawn or edited, so it is rebuilt and re-sent only then (<see cref="version"/>
+    /// bumps), not with the once-a-second live numbers.
+    /// </summary>
+    public class NetShape {
+        public int version;
+        public int type;
+        public bool cargo;
+        public NetShapeLine[] lines = System.Array.Empty<NetShapeLine>();
         public NetDistrict[] districts = System.Array.Empty<NetDistrict>();
     }
 }

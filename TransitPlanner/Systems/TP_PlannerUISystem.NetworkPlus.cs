@@ -50,6 +50,7 @@ namespace TransitPlanner.Systems {
             var bandsOn  = schedule.Enabled && em.HasBuffer<TP_ScheduleBand>(line);
             var bands    = bandsOn ? em.GetBuffer<TP_ScheduleBand>(line, true) : default;
             var closed   = em.HasBuffer<TP_ClosedPeriod>(line) ? em.GetBuffer<TP_ClosedPeriod>(line, true) : default;
+            var scale    = BandMath.RealScale(LineMath.EffectiveRealLoop(em, line, schedule.m_RealLoop), stable);
             for (var h = 0; h < 24; h++) {
                 var f = (uint)((h + 0.5f) / 24f * TimeSystem.kTicksPerDay);
                 if (!ClosedHours.InService(closed, schedule, f)) { out_[h] = 0f; continue; }
@@ -60,7 +61,7 @@ namespace TransitPlanner.Systems {
                         var b = bands[i];
                         if (b.m_Mode == BandMode.Off) value = 0f;
                         else {
-                            var fixedHw = BandMath.FixedHeadway(b, f, stable);
+                            var fixedHw = BandMath.FixedHeadway(b, f, stable, scale);
                             if (fixedHw > 0f) value = fixedHw;
                         }
                         break;
@@ -72,7 +73,7 @@ namespace TransitPlanner.Systems {
         }
 
         /// <summary>A timetabled line's departures from its anchor over the day, frames of the day (capped).</summary>
-        private uint[] Departures(Entity line) {
+        internal uint[] Departures(Entity line) {
             var em = EntityManager;
             if (!em.HasComponent<TP_Timetable>(line)) return System.Array.Empty<uint>();
             var tt       = em.GetComponentData<TP_Timetable>(line);

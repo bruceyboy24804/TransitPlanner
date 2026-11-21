@@ -53,3 +53,238 @@
     border-bottom-left-radius: 2rem;
     border-bottom-right-radius: 2rem;
 }
+
+// An inactive row: the title line only, with the same space below it as vanilla's 6rem above
+// (0 below left the checkbox sitting on the row's bottom edge).
+.rowCompact {
+    padding-bottom: 6rem;
+}
+
+// Group headings (drawn by each group's first row).
+.groupHeader {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding-top: 8rem;
+    padding-bottom: 4rem;
+    padding-left: 4rem;
+    cursor: pointer;
+}
+
+.groupTitle {
+    font-size: 13rem;
+    font-weight: bold;
+    text-transform: uppercase;
+    color: var(--textColor);
+    margin-right: 8rem;
+}
+
+.groupHint {
+    font-size: 11rem;
+    color: var(--textColorDim);
+}
+
+// A small triangle drawn with borders (no glyph fonts): pointing down when open, right when shut.
+.chevron {
+    width: 0rem;
+    height: 0rem;
+    margin-right: 6rem;
+    border-left-width: 5rem;
+    border-right-width: 5rem;
+    border-top-width: 6rem;
+    border-bottom-width: 0rem;
+    border-left-style: solid;
+    border-right-style: solid;
+    border-top-style: solid;
+    border-left-color: rgba(0, 0, 0, 0);
+    border-right-color: rgba(0, 0, 0, 0);
+    border-top-color: var(--textColorDim);
+}
+
+.chevronShut {
+    transform: rotate(-90deg);
+}
+
+// The bold line overlay's controls under its legend row.
+.overlayBody {
+    display: flex;
+    flex-direction: column;
+    padding-top: 4rem;
+    padding-bottom: 6rem;
+    padding-left: 6rem;
+    padding-right: 6rem;
+}
+
+.overlayRow {
+    display: flex;
+    flex-direction: row;
+    flex-wrap: wrap;
+    align-items: center;
+    margin-bottom: 5rem;
+}
+
+.overlayLabel {
+    // Pinned to the top so it stays beside the toggle when an inline dropdown opens below.
+    align-self: flex-start;
+    padding-top: 5rem;
+    width: 60rem;
+    font-size: 12rem;
+    color: var(--textColorDim);
+}
+
+.overlayValue {
+    font-size: 12rem;
+    color: var(--textColor);
+    margin-left: 6rem;
+    margin-right: 6rem;
+}
+
+// The width slider takes the space between the label and the value.
+.overlaySlider {
+    flex: 1 1 auto;
+    margin-left: 4rem;
+}
+
+// LegendDropdown: the game dropdown filling the row, a tick and label per menu row.
+.dropdownHost {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+}
+
+.dropdownRow {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+}
+
+.inlineCheck {
+    margin-right: 8rem;
+}
+
+// A radio option: the game RadioToggle and its label.
+.radio {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-right: 14rem;
+    cursor: pointer;
+}
+
+.radioLabel {
+    margin-left: 6rem;
+    font-size: 12rem;
+    color: var(--textColorDim);
+}
+
+.radioLabelOn {
+    color: rgb(255, 255, 255);
+}
+
+// The Reach rows' "Pick a stop" button (the origin picker tool).
+.pick {
+    align-self: flex-start;
+    margin-top: 5rem;
+    padding-top: 4rem;
+    padding-bottom: 4rem;
+    padding-left: 10rem;
+    padding-right: 10rem;
+    font-size: 12rem;
+    color: rgb(255, 255, 255);
+    background-color: rgba(255, 255, 255, 0.12);
+    border-top-left-radius: 4rem;
+    border-top-right-radius: 4rem;
+    border-bottom-left-radius: 4rem;
+    border-bottom-right-radius: 4rem;
+    cursor: pointer;
+}
+
+.pick:hover {
+    background-color: rgba(255, 255, 255, 0.2);
+}
+
+.pickOn {
+    background-color: rgba(30, 131, 170, 0.9);
+}
+
+.pickOn:hover {
+    background-color: rgba(45, 150, 190, 0.95);
+}
+
+// The summary tables: rendered from the first legend row, as the legend's first groups (spaced
+// like the groups below, so no margin of their own).
+.summary {
+    display: flex;
+    flex-direction: column;
+}
+
+// Vehicles cell of a type with lines short of vehicles.
+.summaryShort {
+    color: rgb(255, 140, 90);
+}
+
+// The overlay's colour key: swatches like the game's legend, one per line (two to a row ran the
+// longer labels into the next swatch).
+.key {
+    display: flex;
+    flex-direction: column;
+    margin-left: 60rem;
+    margin-bottom: 5rem;
+}
+
+.keyItem {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    margin-bottom: 4rem;
+}
+
+.keySwatch {
+    width: 14rem;
+    height: 14rem;
+    margin-right: 6rem;
+    border-top-left-radius: 3rem;
+    border-top-right-radius: 3rem;
+    border-bottom-left-radius: 3rem;
+    border-bottom-right-radius: 3rem;
+}
+
+// Not running: a short dashed bar.
+.keyDashed {
+    height: 4rem;
+    opacity: 0.6;
+}
+
+// Boarding: an outline only; long wait: a soft ring.
+.keyHollow, .keyRing {
+    border-top-width: 2rem;
+    border-bottom-width: 2rem;
+    border-left-width: 2rem;
+    border-right-width: 2rem;
+    border-top-style: solid;
+    border-bottom-style: solid;
+    border-left-style: solid;
+    border-right-style: solid;
+}
+
+.keyRing {
+    border-top-left-radius: 7rem;
+    border-top-right-radius: 7rem;
+    border-bottom-left-radius: 7rem;
+    border-bottom-right-radius: 7rem;
+}
+
+.keyLabel {
+    font-size: 12rem;
+    color: var(--textColorDim);
+}
+
+
+// The line above each group heading but the first: the infoview menu's own row separator
+// (infoview-menu.module.scss .row, measured live: 4px solid rgba(255, 255, 255, 0.1) at 2px/rem).
+.groupDivider {
+    border-top-width: 2rem;
+    border-top-style: solid;
+    border-top-color: rgba(255, 255, 255, 0.1);
+    margin-top: 4rem;
+}

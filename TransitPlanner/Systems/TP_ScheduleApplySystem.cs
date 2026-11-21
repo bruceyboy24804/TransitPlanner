@@ -62,6 +62,7 @@ namespace TransitPlanner.Systems {
             var lineData   = SystemAPI.GetComponentLookup<TransportLineData>(true);
             var pathInfo   = SystemAPI.GetComponentLookup<PathInformation>(true);
             var timing     = SystemAPI.GetComponentLookup<VehicleTiming>(true);
+            var routeInfo  = SystemAPI.GetComponentLookup<RouteInfo>(true);
 
             var routeVehicles = SystemAPI.GetBufferLookup<RouteVehicle>(true);
             var layouts       = SystemAPI.GetBufferLookup<LayoutElement>(true);
@@ -86,6 +87,11 @@ namespace TransitPlanner.Systems {
             var lines = new NativeParallelHashMap<Entity, float>(64, Allocator.Temp);
             foreach (var (tl, e) in SystemAPI.Query<RefRO<TransportLine>>().WithNone<Temp, Deleted>().WithEntityAccess()) {
                 lines[e] = tl.ValueRO.m_VehicleInterval;
+            }
+            // Real-world loop: MatchLine compares headways in real terms, so the other line's is
+            // un-stretched here (its scale from its last tick) and this line's stretch goes back on below.
+            foreach (var (tl, sch, e) in SystemAPI.Query<RefRO<TransportLine>, RefRO<TP_LineSchedule>>().WithNone<Temp, Deleted>().WithEntityAccess()) {
+                lines[e] = tl.ValueRO.m_VehicleInterval / sch.ValueRO.RealScale;
             }
 
             foreach (var (schedule, line, prefabRef, modifierBuffer, bands, waypoints, segments, entity) in
@@ -116,6 +122,17 @@ namespace TransitPlanner.Systems {
                 current = modifiers[(int)RouteModifierType.TicketPrice].m_Delta;
                 if (!current.Equals(s.m_WrittenFare)) s.m_VanillaFare = current;
 
+                // Real-world loop: refreshed every tick (the loop drifts) whether or not the bands
+                // are on, since the timetable's own grid reads it too.
+                // On Auto the real loop is estimated from the line's length at a real average speed.
+                if (s.m_RealLoop != 0f && lineData.HasComponent(prefabRef.ValueRO.m_Prefab)) {
+                    var data = lineData[prefabRef.ValueRO.m_Prefab];
+                    var real = BandMath.EffectiveRealLoop(s.m_RealLoop, data.m_TransportType, LineMath.Length(segments, routeInfo));
+                    s.m_RealScale = BandMath.RealScale(real, LineMath.StableDuration(waypoints, segments, data, pathInfo, timing));
+                } else {
+                    s.m_RealScale = 1f;
+                }
+
                 // Service hours switch the line off outside its window, bands or not.
                 var outOfHours = !ClosedHours.InService(closedLookup.HasBuffer(entity) ? closedLookup[entity] : default, s, frameOfDay);
                 if (!s.Enabled || !lineData.HasComponent(prefabRef.ValueRO.m_Prefab)) {
@@ -138,7 +155,7 @@ namespace TransitPlanner.Systems {
                 if (band.m_Mode != BandMode.Default && band.m_Mode != BandMode.Off) {
                     // Vanilla derives the fleet as round(stableDuration / interval); fleet modes invert it.
                     var stable = LineMath.StableDuration(waypoints, segments, prefab, pathInfo, timing);
-                    target = BandMath.FixedHeadway(band, frameOfDay, stable);
+                    target = BandMath.FixedHeadway(band, frameOfDay, stable, s.RealScale);
                     if (target < 0f) {
                         var fleet = -1;
                         switch (band.m_Mode) {
@@ -155,7 +172,7 @@ namespace TransitPlanner.Systems {
                             case BandMode.MatchLine:
                                 // The other line's current headway (its tick's output), times the multiplier.
                                 if (band.m_Line != Entity.Null && band.m_Line != entity && lines.TryGetValue(band.m_Line, out var other) && other > 0f)
-                                    target = other * math.max(0.1f, band.m_Value);
+                                    target = other * math.max(0.1f, band.m_Value) * s.RealScale;
                                 break;
                         }
                         if (fleet > 0) target = LineMath.HeadwayFor(fleet, stable);
@@ -296,7 +313,7 @@ namespace TransitPlanner.Systems {
             var running = routeVehicles.HasBuffer(line) ? routeVehicles[line].Length : 1;
             if (s.m_AutoFleet <= 0) { s.m_AutoFleet = math.max(1, running); s.m_AutoFrame = m_Simulation.frameIndex; }
             var frame = m_Simulation.frameIndex;
-            if (frame - s.m_AutoFrame < kAutoCooldownFrames) return s.m_AutoFleet;
+            if (frame - s.m_AutoFrame < DayClock.ToFrames(kAutoCooldownFrames)) return s.m_AutoFleet; // a game hour on the clock
 
             float load;
             var gap = 0.05f;
@@ -340,8 +357,10 @@ namespace TransitPlanner.Systems {
                     break;
                 }
             }
-            var lo = math.max(0f, band.m_LoadMin);
-            var hi = math.max(lo + gap, band.m_LoadMax);
+            // TargetWait's range is a wait (real minutes with a real-world loop); the others are shares.
+            var waitScale = band.m_Mode == BandMode.TargetWait ? s.RealScale : 1f;
+            var lo = math.max(0f, band.m_LoadMin * waitScale);
+            var hi = math.max(lo + gap, band.m_LoadMax * waitScale);
             // Up only once the last increase has arrived: vanilla fills a larger fleet by dispatching
             // from a depot, and with none spare the line just stays short (NotEnoughVehicles) —
             // stepping up again then would only run the target away from what can ever run.

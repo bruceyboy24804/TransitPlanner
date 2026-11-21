@@ -29,6 +29,22 @@ namespace TransitPlanner.Systems {
         // second between reads is plenty for a map.
         private const int kNetworkEveryFrames = 60;
 
+        // The geometry half (networkShape): sampled paths cached per line under a fingerprint of
+        // what shapes them, so the once-a-second read reuses them; the binding object is replaced
+        // (and so re-sent) only when a fingerprint, the set of lines or the districts change.
+        private NetShape m_Shape = new NetShape();
+        private readonly Dictionary<Entity, CachedPath> m_PathCache = new Dictionary<Entity, CachedPath>();
+        private ulong m_DistrictSig;
+        private int   m_ShapeReads;
+        // A full resample now and then, in case a curve moved without any fingerprint input changing.
+        private const int kShapeResampleEveryReads = 30;
+
+        private struct CachedPath {
+            public ulong   sig;
+            public float[] path;
+            public int[]   legStarts;
+        }
+
         private NetVehicle[] m_NetVehicles = System.Array.Empty<NetVehicle>();
         private int          m_NetVehiclesFrame = -1;
         private const int    kNetVehiclesEveryFrames = 6;
@@ -41,6 +57,8 @@ namespace TransitPlanner.Systems {
                                        .WithNone<Game.Tools.Temp, Deleted>()
                                        .Build();
             CreateBinding("network", ReadNetwork);
+            // Read after `network` is fresh: ReadNetwork is what rebuilds m_Shape when it must.
+            CreateBinding("networkShape", () => m_Shape);
             // World overlay (TP_WorldOverlaySystem) and the mod's infoview state.
             var overlay = World.GetOrCreateSystemManaged<TP_WorldOverlaySystem>();
             var infoview = World.GetOrCreateSystemManaged<TP_InfoviewSystem>();
@@ -92,6 +110,55 @@ namespace TransitPlanner.Systems {
                 }
             }
             return pts.ToArray();
+        }
+
+        private const ulong kFnvOffset = 14695981039346656037UL;
+        private const ulong kFnvPrime  = 1099511628211UL;
+        private static ulong Mix(ulong h, long v) => (h ^ (ulong)v) * kFnvPrime;
+        /// <summary>Metres are fingerprinted at decimetre precision: finer than the 12 m path step, steadier than raw floats.</summary>
+        private static long Dm(float metres) => (long)Unity.Mathematics.math.round(metres * 10f);
+
+        /// <summary>
+        /// What a line's sampled path depends on: the line entity, which waypoints are stops, and
+        /// per segment its entity and its curves' count and end points. A redrawn route makes new
+        /// segment entities; a road edit under it moves the curve ends.
+        /// </summary>
+        private ulong PathSignature(Entity line, List<int> stopWaypoints) {
+            var em = EntityManager;
+            var h  = Mix(Mix(kFnvOffset, line.Index), line.Version);
+            foreach (var w in stopWaypoints) h = Mix(h, w);
+            if (!em.HasBuffer<RouteSegment>(line)) return h;
+            var segments = em.GetBuffer<RouteSegment>(line, true);
+            h = Mix(h, segments.Length);
+            for (var s = 0; s < segments.Length; s++) {
+                var seg = segments[s].m_Segment;
+                h = Mix(Mix(h, seg.Index), seg.Version);
+                if (!em.HasBuffer<CurveElement>(seg)) continue;
+                var curves = em.GetBuffer<CurveElement>(seg, true);
+                h = Mix(h, curves.Length);
+                if (curves.Length == 0) continue;
+                var a = curves[0].m_Curve.a;
+                var d = curves[curves.Length - 1].m_Curve.d;
+                h = Mix(Mix(Mix(Mix(h, Dm(a.x)), Dm(a.z)), Dm(d.x)), Dm(d.z));
+            }
+            return h;
+        }
+
+        /// <summary>The line's path from the cache when its signature still matches, else sampled and cached; <paramref name="changed"/> says which.</summary>
+        private CachedPath PathOf(Entity line, List<int> stopWaypoints, bool resample, out bool changed) {
+            var sig = PathSignature(line, stopWaypoints);
+            if (!resample && m_PathCache.TryGetValue(line, out var hit) && hit.sig == sig) { changed = false; return hit; }
+            var path = SamplePath(line, stopWaypoints, out var legStarts);
+            var entry = new CachedPath { sig = sig, path = path, legStarts = legStarts };
+            changed = !m_PathCache.TryGetValue(line, out var old) || old.sig != sig || !SameFloats(old.path, path);
+            m_PathCache[line] = entry;
+            return entry;
+        }
+
+        private static bool SameFloats(float[] a, float[] b) {
+            if (a.Length != b.Length) return false;
+            for (var i = 0; i < a.Length; i++) if (a[i] != b[i]) return false;
+            return true;
         }
 
         /// <summary>Planned seconds from each stop to the next: the segments from its waypoint up to the next stop's waypoint, wrapping.</summary>
@@ -190,6 +257,9 @@ namespace TransitPlanner.Systems {
             var lines     = new List<NetLine>();
             var stopLines = new List<List<int>>();          // per stop, indices into `lines`
             var lineIndex = new Dictionary<Entity, int>();  // line entity → index into `lines`
+            var shapeLines = new List<NetShapeLine>();
+            var resample   = ++m_ShapeReads % kShapeResampleEveryReads == 0;
+            var shapeChanged = m_Shape.type != m_NetworkType || m_Shape.cargo != m_NetworkCargo;
 
             var entities = m_LineQuery.ToEntityArray(Allocator.Temp);
             foreach (var line in entities) {
@@ -211,7 +281,7 @@ namespace TransitPlanner.Systems {
                         var pos = em.GetComponentData<Game.Objects.Transform>(stop).m_Position;
                         idx = stops.Count;
                         stopIndex[stop] = idx;
-                        stops.Add(new NetStop { entity = stop, name = m_Names.GetName(stop), x = pos.x, y = pos.z });
+                        stops.Add(new NetStop { entity = stop, name = StopName(stop), x = pos.x, y = pos.z });
                         stopLines.Add(new List<int>());
                     }
                     var s = stops[idx];
@@ -229,7 +299,9 @@ namespace TransitPlanner.Systems {
                 }
                 lineIndex[line] = lines.Count;
                 m_LineStopWaypoints[line] = stopWps.ToArray();
-                var path = SamplePath(line, stopWps, out var legStarts);
+                var cached = PathOf(line, stopWps, resample, out var pathChanged);
+                shapeChanged |= pathChanged;
+                shapeLines.Add(new NetShapeLine { entity = line, path = cached.path, legStarts = cached.legStarts });
 
                 var riders = 0; var capacity = 0;
                 var fleet  = TransportUIUtils.GetRouteVehiclesCount(em, line, ref riders, ref capacity);
@@ -239,8 +311,9 @@ namespace TransitPlanner.Systems {
                     name     = m_Names.GetName(line),
                     color    = em.HasComponent<Game.Routes.Color>(line) ? (UnityEngine.Color)em.GetComponentData<Game.Routes.Color>(line).m_Color : UnityEngine.Color.white,
                     stops    = order.ToArray(),
-                    path     = path,
-                    legStarts = legStarts,
+                    // Geometry rides on networkShape (re-sent only when it changes).
+                    path     = System.Array.Empty<float>(),
+                    legStarts = System.Array.Empty<int>(),
                     legDurations = LegDurations(line, stopWps),
                     headway  = tl.m_VehicleInterval,
                     history  = History(line),
@@ -281,22 +354,51 @@ namespace TransitPlanner.Systems {
             }
             depotEntities.Dispose();
 
-            // Districts, for context: each one's polygon nodes.
-            var districts = new List<NetDistrict>();
+            // Districts, for context: each one's polygon nodes. Fingerprinted first (entities, node
+            // counts and positions) and only rebuilt into the shape when that changes.
             var districtEntities = m_DistrictQuery.ToEntityArray(Allocator.Temp);
+            var dsig = Mix(kFnvOffset, districtEntities.Length);
             foreach (var d in districtEntities) {
                 var nodes = em.GetBuffer<Game.Areas.Node>(d, true);
-                if (nodes.Length < 3) continue;
-                var pts = new float[nodes.Length * 2];
-                for (var i = 0; i < nodes.Length; i++) { pts[i * 2] = nodes[i].m_Position.x; pts[i * 2 + 1] = nodes[i].m_Position.z; }
-                districts.Add(new NetDistrict { entity = d, name = m_Names.GetName(d), points = pts });
+                dsig = Mix(Mix(Mix(dsig, d.Index), d.Version), nodes.Length);
+                foreach (var n in nodes) dsig = Mix(Mix(dsig, Dm(n.m_Position.x)), Dm(n.m_Position.z));
+            }
+            var districtsChanged = dsig != m_DistrictSig || resample;
+            var districts = m_Shape.districts;
+            if (districtsChanged) {
+                var list = new List<NetDistrict>();
+                foreach (var d in districtEntities) {
+                    var nodes = em.GetBuffer<Game.Areas.Node>(d, true);
+                    if (nodes.Length < 3) continue;
+                    var pts = new float[nodes.Length * 2];
+                    for (var i = 0; i < nodes.Length; i++) { pts[i * 2] = nodes[i].m_Position.x; pts[i * 2 + 1] = nodes[i].m_Position.z; }
+                    list.Add(new NetDistrict { entity = d, name = m_Names.GetName(d), points = pts });
+                }
+                districts = list.ToArray();
+                m_DistrictSig = dsig;
             }
             districtEntities.Dispose();
+
+            // Lines gone from the type (deleted, or another type shown) leave the cache and the shape.
+            var seen = new HashSet<Entity>(lineIndex.Keys);
+            var gone = new List<Entity>();
+            foreach (var k in m_PathCache.Keys) if (!seen.Contains(k)) gone.Add(k);
+            foreach (var k in gone) m_PathCache.Remove(k);
+            shapeChanged |= districtsChanged || shapeLines.Count != m_Shape.lines.Length;
+            if (!shapeChanged) {
+                for (var i = 0; i < shapeLines.Count; i++) if (shapeLines[i].entity != m_Shape.lines[i].entity) { shapeChanged = true; break; }
+            }
+            if (shapeChanged) {
+                // A new object, so the getter binding sees a different value and sends it once.
+                m_Shape = new NetShape {
+                    version = m_Shape.version + 1, type = m_NetworkType, cargo = m_NetworkCargo,
+                    lines = shapeLines.ToArray(), districts = districts,
+                };
+            }
 
             net.stops     = stops.ToArray();
             net.lines     = lines.ToArray();
             net.depots    = depots.ToArray();
-            net.districts = districts.ToArray();
             return m_Network = net;
         }
     }

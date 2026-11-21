@@ -1,0 +1,348 @@
+// The rules node graph. SVG colours are rgb() literals (hsl() is not parsed); row containers state
+// flex-direction: row; borders are longhands.
+
+.layout {
+    display: flex;
+    flex-direction: row;
+    flex: 1 1 auto;
+    min-height: 0;
+    width: 100%;
+}
+
+.canvasCol {
+    display: flex;
+    flex-direction: column;
+    flex: 1 1 auto;
+    min-width: 0;
+    min-height: 0;
+}
+
+.toolbar {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 4rem 6rem;
+}
+
+.toolbar > * { margin-right: 4rem; }
+.spacer { flex: 1 1 auto; }
+.counts { font-size: 12rem; color: rgba(255, 255, 255, 0.6); margin-right: 10rem; }
+
+.canvas {
+    position: relative;
+    flex: 1 1 auto;
+    min-height: 420rem;
+    background-color: rgb(30, 31, 34);
+    border-top-left-radius: 6rem;
+    border-top-right-radius: 6rem;
+    border-bottom-left-radius: 6rem;
+    border-bottom-right-radius: 6rem;
+}
+
+.legend { font-size: 11rem; opacity: 0.6; padding: 4rem 6rem; color: rgb(255, 255, 255); }
+.empty { fill: rgba(255, 255, 255, 0.5); font-size: 14rem; }
+.dots { stroke: rgba(255, 255, 255, 0.12); stroke-width: 2; stroke-linecap: round; }
+
+// --- Wires: coloured by what they carry ----------------------------------------------------------
+
+.wire { fill: none; stroke: rgba(255, 255, 255, 0.3); stroke-width: 2; }
+.wLines { fill: none; stroke: rgb(90, 150, 220); stroke-width: 2.5; }
+.wBool { fill: none; stroke: rgb(170, 130, 230); stroke-width: 2.5; }
+.wNum { fill: none; stroke: rgb(70, 190, 190); stroke-width: 2.5; }
+.wDo { fill: none; stroke: rgb(90, 190, 120); stroke-width: 2.5; }
+.wireHot { fill: none; stroke: rgb(240, 120, 105); stroke-width: 3.5; }
+.wireDrag { fill: none; stroke: rgb(255, 205, 90); stroke-width: 2.5; stroke-dasharray: 6 4; }
+
+// Live wires carry a flowing dash, so a rule that is doing something reads at a glance.
+.flow {
+    fill: none;
+    stroke: rgba(255, 255, 255, 0.85);
+    stroke-width: 2;
+    stroke-dasharray: 3 14;
+    animation-name: tpFlow;
+    animation-duration: 1.2s;
+    animation-iteration-count: infinite;
+    animation-timing-function: linear;
+}
+
+@keyframes tpFlow {
+    0% { stroke-dashoffset: 17; }
+    100% { stroke-dashoffset: 0; }
+}
+
+.chip { fill: rgb(30, 36, 46); stroke: rgba(255, 255, 255, 0.2); stroke-width: 1; }
+.chipOn { fill: rgb(235, 240, 245); }
+.chipText { fill: rgba(255, 255, 255, 0.7); font-size: 10rem; }
+.chipTextOn { fill: rgb(10, 20, 30); font-size: 10rem; }
+
+// --- Nodes ---------------------------------------------------------------------------------------
+
+.node { fill: rgb(24, 30, 40); stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.nodeHot { fill: rgb(30, 38, 50); stroke: rgba(255, 255, 255, 0.45); stroke-width: 1.5; }
+.nodeSel { fill: rgb(30, 38, 50); stroke: rgb(255, 205, 90); stroke-width: 2.5; }
+.nodeOff { opacity: 0.45; }
+
+.kInput { fill: rgb(70, 130, 200); }
+.kLogic { fill: rgb(150, 110, 210); }
+.kMath { fill: rgb(50, 160, 160); }
+.kGate { fill: rgb(220, 170, 60); }
+.kAction { fill: rgb(70, 160, 110); }
+
+.nodeTitle { fill: rgb(255, 255, 255); font-size: 10rem; letter-spacing: 0.5rem; }
+.nodeMain { fill: rgb(255, 255, 255); font-size: 12rem; }
+.nodeSub { fill: rgba(255, 255, 255, 0.55); font-size: 10rem; }
+.nodeWarn { fill: rgb(240, 140, 120); font-size: 10rem; }
+.portLabel { fill: rgba(255, 255, 255, 0.6); font-size: 9rem; }
+
+.pLines { fill: rgb(90, 150, 220); stroke: rgb(20, 24, 30); stroke-width: 1.5; }
+.pBool { fill: rgb(170, 130, 230); stroke: rgb(20, 24, 30); stroke-width: 1.5; }
+.pNum { fill: rgb(70, 190, 190); stroke: rgb(20, 24, 30); stroke-width: 1.5; }
+.pDo { fill: rgb(90, 190, 120); stroke: rgb(20, 24, 30); stroke-width: 1.5; }
+
+// A rule that changed a line in the last few minutes breathes.
+.glow {
+    fill: rgba(255, 205, 90, 0.25);
+    animation-name: tpGlow;
+    animation-duration: 1.8s;
+    animation-iteration-count: infinite;
+    animation-timing-function: ease-in-out;
+}
+
+@keyframes tpGlow {
+    0% { opacity: 0.2; }
+    50% { opacity: 1; }
+    100% { opacity: 0.2; }
+}
+
+// --- The add menu (inside the canvas, on a backdrop) ---------------------------------------------
+
+.backdrop {
+    position: absolute;
+    left: 0;
+    top: 0;
+    right: 0;
+    bottom: 0;
+}
+
+.menu {
+    position: absolute;
+    display: flex;
+    flex-direction: column;
+    padding: 6rem;
+    background-color: rgb(20, 26, 36);
+    border-top-width: 1px; border-right-width: 1px; border-bottom-width: 1px; border-left-width: 1px;
+    border-top-style: solid; border-right-style: solid; border-bottom-style: solid; border-left-style: solid;
+    border-top-color: rgba(255, 255, 255, 0.2); border-right-color: rgba(255, 255, 255, 0.2); border-bottom-color: rgba(255, 255, 255, 0.2); border-left-color: rgba(255, 255, 255, 0.2);
+    border-top-left-radius: 6rem; border-top-right-radius: 6rem; border-bottom-left-radius: 6rem; border-bottom-right-radius: 6rem;
+}
+
+.menuScroll { flex: 1 1 auto; min-height: 0; }
+.menuCols { display: flex; flex-direction: row; flex-wrap: wrap; }
+.menuCol { display: flex; flex-direction: column; flex: 1 1 236rem; min-width: 236rem; }
+
+.menuGroup {
+    font-size: 10rem;
+    letter-spacing: 1rem;
+    text-transform: uppercase;
+    color: rgba(255, 255, 255, 0.45);
+    margin-top: 6rem;
+    margin-bottom: 2rem;
+    padding-left: 6rem;
+}
+
+.menuItem {
+    display: flex;
+    flex-direction: row;
+    align-items: center;
+    padding: 2rem 6rem;
+    border-top-left-radius: 4rem; border-top-right-radius: 4rem; border-bottom-left-radius: 4rem; border-bottom-right-radius: 4rem;
+}
+
+.menuItem:hover { background-color: rgba(255, 255, 255, 0.1); }
+.menuText { display: flex; flex-direction: column; margin-left: 8rem; }
+.menuTitle { font-size: 12rem; color: rgb(255, 255, 255); }
+.menuDesc { font-size: 10rem; color: rgba(255, 255, 255, 0.55); }
+
+.kInputSw, .kLogicSw, .kMathSw, .kGateSw, .kActionSw {
+    width: 8rem;
+    height: 22rem;
+    flex: 0 0 8rem;
+    border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem;
+}
+
+.kInputSw { background-color: rgb(70, 130, 200); }
+.kLogicSw { background-color: rgb(150, 110, 210); }
+.kMathSw { background-color: rgb(50, 160, 160); }
+.kGateSw { background-color: rgb(220, 170, 60); }
+.kActionSw { background-color: rgb(70, 160, 110); }
+
+// --- The log (over the bottom of the canvas) -----------------------------------------------------
+
+.logPanel {
+    position: absolute;
+    left: 8rem;
+    right: 8rem;
+    bottom: 8rem;
+    height: 200rem;
+    display: flex;
+    flex-direction: column;
+    padding: 6rem 8rem;
+    background-color: rgba(14, 18, 26, 0.97);
+    border-top-left-radius: 6rem; border-top-right-radius: 6rem; border-bottom-left-radius: 6rem; border-bottom-right-radius: 6rem;
+    color: rgb(255, 255, 255);
+}
+
+.logHead { display: flex; flex-direction: row; align-items: center; font-size: 13rem; margin-bottom: 4rem; }
+.logScroll { flex: 1 1 auto; min-height: 0; }
+.logRow { font-size: 11rem; padding: 2rem 0; color: rgba(255, 255, 255, 0.8); }
+.logAlert { font-size: 11rem; padding: 2rem 0; color: rgb(255, 205, 90); }
+.logEmpty { font-size: 11rem; color: rgba(255, 255, 255, 0.5); }
+
+// --- Inspector -----------------------------------------------------------------------------------
+
+.inspector {
+    flex: 0 0 auto;
+    padding: 6rem 10rem;
+    border-left-width: 1px;
+    border-left-style: solid;
+    border-left-color: rgba(255, 255, 255, 0.1);
+    color: rgb(255, 255, 255);
+}
+
+.inspTitle { font-size: 15rem; margin-bottom: 8rem; color: rgb(255, 205, 90); }
+.inspList { display: flex; flex-direction: column; margin-top: 6rem; margin-bottom: 6rem; }
+.inspListHead { font-size: 10rem; letter-spacing: 1rem; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); margin-bottom: 2rem; }
+.inspListRow { font-size: 11rem; color: rgba(255, 255, 255, 0.8); padding: 1rem 0; }
+
+// The game's tooltip anchors to this.
+.tipAnchor { position: absolute; width: 1px; height: 1px; pointer-events: none; }
+.tip { display: flex; flex-direction: column; color: rgb(255, 255, 255); }
+.tipTitle { font-size: 14rem; margin-bottom: 2rem; }
+.tipLine { font-size: 12rem; opacity: 0.85; }
+.tipHint { font-size: 11rem; margin-top: 4rem; color: rgb(255, 205, 90); }
+
+// --- Groups and the outline --------------------------------------------------------------------------
+
+.frameTitle { fill: rgb(255, 255, 255); font-size: 12rem; letter-spacing: 0.5rem; }
+
+.outline {
+    display: flex; flex-direction: column;
+    flex: 1 1 auto; min-height: 0;
+    padding: 4rem 6rem;
+    border-right-width: 1px; border-right-style: solid; border-right-color: rgba(255, 255, 255, 0.1);
+    color: rgb(255, 255, 255);
+}
+.olScroll { flex: 1 1 auto; min-height: 0; margin-top: 4rem; }
+.olGroup { display: flex; flex-direction: column; margin-bottom: 6rem; }
+.olHead { display: flex; flex-direction: row; align-items: center; padding: 3rem 2rem; background-color: rgba(255, 255, 255, 0.05); border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem; }
+.olHead:hover { background-color: rgba(255, 255, 255, 0.1); }
+.olSw { width: 8rem; height: 14rem; margin-left: 4rem; margin-right: 5rem; }
+.olHeadName { font-size: 12rem; flex: 1 1 auto; }
+.olCount { font-size: 10rem; color: rgba(255, 255, 255, 0.5); margin-right: 4rem; }
+.olFold { font-size: 12rem; padding: 0 4rem; color: rgba(255, 255, 255, 0.7); }
+.olRule { display: flex; flex-direction: row; align-items: center; padding: 2rem 2rem 2rem 10rem; }
+.olRule:hover { background-color: rgba(255, 255, 255, 0.07); }
+.olSel { background-color: rgba(255, 205, 90, 0.16); }
+.olName { font-size: 11rem; margin-left: 5rem; flex: 1 1 auto; }
+.olNameOff { font-size: 11rem; margin-left: 5rem; flex: 1 1 auto; color: rgba(255, 255, 255, 0.4); }
+.olFire { font-size: 10rem; color: rgb(20, 20, 20); background-color: rgb(255, 205, 90); padding: 0 4rem; border-top-left-radius: 6rem; border-top-right-radius: 6rem; border-bottom-left-radius: 6rem; border-bottom-right-radius: 6rem; }
+.olWarn { font-size: 11rem; color: rgb(240, 140, 120); margin-left: 4rem; }
+.olEmpty { font-size: 11rem; color: rgba(255, 255, 255, 0.45); padding: 3rem 10rem; }
+
+.colourSw { width: 18rem; height: 18rem; margin-right: 5rem; border-top-left-radius: 9rem; border-top-right-radius: 9rem; border-bottom-left-radius: 9rem; border-bottom-right-radius: 9rem; }
+.colourSel { border-top-width: 2rem; border-right-width: 2rem; border-bottom-width: 2rem; border-left-width: 2rem; border-top-style: solid; border-right-style: solid; border-bottom-style: solid; border-left-style: solid; border-top-color: rgb(255, 255, 255); border-right-color: rgb(255, 255, 255); border-bottom-color: rgb(255, 255, 255); border-left-color: rgb(255, 255, 255); }
+
+.olSearch { display: flex; flex-direction: row; flex: 0 0 30rem; height: 30rem; max-height: 30rem; width: 100%; overflow: hidden; }
+.olSearch > * { flex: 1 1 auto; height: 30rem; max-height: 30rem; min-width: 0; }
+
+.olBar { display: flex; flex-direction: row; flex-wrap: wrap; margin-bottom: 4rem; }
+.olBar > * { margin-right: 3rem; margin-bottom: 3rem; }
+
+// --- The terrain mod's (Gaea-style) editor parts -------------------------------------------------
+
+.gridMinor { fill: none; stroke: rgba(255, 255, 255, 0.035); stroke-width: 1; }
+.gridMajor { fill: none; stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+
+.card { fill: rgb(42, 44, 48); }
+.cardHot { fill: rgb(50, 53, 58); }
+.cardTitle { font-size: 11rem; font-weight: bold; }
+.cardTitleFar { font-size: 26rem; font-weight: bold; }
+.cardTag { font-size: 9rem; fill: rgba(255, 255, 255, 0.55); }
+
+.guide { fill: none; stroke: rgb(255, 205, 90); stroke-dasharray: 4 3; }
+.marquee { fill: rgba(120, 170, 255, 0.1); stroke: rgb(120, 170, 255); }
+
+.leftPane {
+    display: flex; flex-direction: column; flex: 0 0 auto; min-height: 0; background-color: rgba(0, 0, 0, 0.2);
+    color: rgb(255, 255, 255);
+}
+
+.libSw { width: 4rem; height: 22rem; margin-right: 7rem; border-top-left-radius: 2rem; border-top-right-radius: 2rem; border-bottom-left-radius: 2rem; border-bottom-right-radius: 2rem; }
+.olNode { display: flex; flex-direction: row; align-items: center; padding: 1rem 2rem 1rem 30rem; }
+.olNode:hover { background-color: rgba(255, 255, 255, 0.07); }
+.olNode .libSw { height: 12rem; margin-right: 0; }
+
+.splitter { flex: 0 0 5rem; width: 5rem; background-color: rgba(255, 255, 255, 0.04); cursor: ew-resize; }
+.splitter:hover, .splitterOn { background-color: rgba(255, 205, 90, 0.5); }
+.splitBlocker { position: fixed; left: 0; top: 0; width: 100vw; height: 100vh; z-index: 1000; cursor: ew-resize; }
+
+.vToolbar { display: flex; flex-direction: column; align-items: center; flex: 0 0 auto; padding: 6rem 3rem; background-color: rgb(36, 38, 42); }
+.vToolButton {
+    display: flex; align-items: center; justify-content: center; width: 32rem; height: 32rem; margin-bottom: 3rem;
+    color: rgba(255, 255, 255, 0.75);
+    border-top-left-radius: 4rem; border-top-right-radius: 4rem; border-bottom-left-radius: 4rem; border-bottom-right-radius: 4rem;
+}
+.vToolButton:hover { background-color: rgba(255, 255, 255, 0.1); color: rgb(255, 255, 255); }
+.vToolButtonOn { background-color: rgba(255, 205, 90, 0.25); color: rgb(255, 205, 90); }
+.vToolButtonOff { opacity: 0.3; }
+.vToolSep { width: 20rem; height: 1px; margin: 4rem 0 7rem 0; background-color: rgba(255, 255, 255, 0.15); }
+
+// The terrain editor's node library and bottom tabs.
+.libScroll { flex: 1 1 auto; min-height: 0; padding: 4rem 6rem 0 6rem; }
+.libSection { display: flex; flex-direction: column; margin-bottom: 6rem; }
+.libHead { display: flex; flex-direction: row; align-items: center; height: 30rem; padding: 0 4rem; font-size: 15rem; color: var(--menuText2Normal); }
+.libHead:hover { color: var(--menuText1Normal); }
+.libArrow { display: flex; width: 18rem; align-items: center; }
+.libRow { display: flex; flex-direction: row; margin-bottom: 3rem; }
+.libItem {
+    display: flex; align-items: center; flex: 1 1 0; height: 28rem; padding: 0 8rem; margin-right: 3rem;
+    font-size: 13rem; background-color: rgba(255, 255, 255, 0.05);
+    border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem;
+    white-space: nowrap; overflow: hidden; text-overflow: ellipsis;
+}
+.libItem:hover { background-color: rgba(255, 255, 255, 0.12); }
+.libItemGap { flex: 1 1 0; margin-right: 3rem; }
+.libGhost {
+    position: fixed; z-index: 200; padding: 4rem 10rem; font-size: 13rem; pointer-events: none;
+    background-color: rgba(20, 24, 30, 0.92);
+    border-width: 1px; border-style: solid; border-color: rgba(255, 255, 255, 0.25);
+    border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem;
+}
+.paneTabs { display: flex; flex-direction: row; flex: 0 0 auto; border-top-width: 1rem; border-top-style: solid; border-top-color: rgba(255, 255, 255, 0.08); }
+.paneTab, .paneTabOn {
+    display: flex; flex: 1 1 0; justify-content: center; align-items: center; height: 34rem; font-size: 13rem;
+    color: var(--menuText2Normal);
+    border-bottom-left-radius: 6rem; border-bottom-right-radius: 6rem;
+}
+.paneTab:hover { color: var(--menuText1Normal); }
+.paneTabOn {
+    color: var(--menuText1Normal); background-color: rgba(255, 255, 255, 0.06);
+    border-left-width: 1rem; border-right-width: 1rem; border-bottom-width: 1rem; border-top-width: 0;
+    border-left-style: solid; border-right-style: solid; border-bottom-style: solid;
+    border-left-color: rgba(255, 255, 255, 0.12); border-right-color: rgba(255, 255, 255, 0.12); border-bottom-color: rgba(255, 255, 255, 0.12);
+}
+
+// Wire-drop suggestions.
+.suggest {
+    position: absolute; display: flex; flex-direction: column; padding: 4rem;
+    background-color: rgb(36, 38, 42);
+    border-width: 1px; border-style: solid; border-color: rgba(255, 255, 255, 0.18);
+    border-top-left-radius: 5rem; border-top-right-radius: 5rem; border-bottom-left-radius: 5rem; border-bottom-right-radius: 5rem;
+}
+.suggestHead { display: flex; font-size: 11rem; color: var(--menuText2Normal); padding: 4rem 6rem 6rem 6rem; text-transform: uppercase; }
+.suggestRow { display: flex; flex-direction: row; align-items: center; height: 30rem; padding: 0 6rem; }
+.suggestRow:hover { background-color: rgba(255, 255, 255, 0.1); }
+.suggestTitle { font-size: 13rem; width: 100rem; flex: 0 0 auto; }
+.suggestWhy { font-size: 11rem; color: rgba(255, 255, 255, 0.5); flex: 1 1 auto; }
+.suggestMore { display: flex; height: 26rem; align-items: center; padding: 0 6rem; font-size: 11rem; color: rgb(255, 205, 90); }
+.suggestMore:hover { background-color: rgba(255, 255, 255, 0.08); }

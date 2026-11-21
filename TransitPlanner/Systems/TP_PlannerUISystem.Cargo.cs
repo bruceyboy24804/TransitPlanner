@@ -116,7 +116,7 @@ namespace TransitPlanner.Systems {
                 var cs = new CargoStop {
                     stop        = stop,
                     waypoint    = stopWps[k],
-                    name        = m_Names.GetName(stop),
+                    name        = StopName(stop),
                     station     = building,
                     stationName = building != Entity.Null ? m_Names.GetName(building) : default,
                     legVehicles = legVehicles[k],

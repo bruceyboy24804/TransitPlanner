@@ -13,15 +13,15 @@ namespace TransitPlanner.Systems {
     #endregion
 
     /// <summary>
-    /// Selection both ways. World → panel: whatever the player selects in the world (a line, a
+    /// Selection both ways. World â†’ panel: whatever the player selects in the world (a line, a
     /// stop, a station, a vehicle or a trailing car) resolves to its line and the open panel
-    /// follows it. Panel → world: <c>goTo(entity)</c> selects a stop or vehicle in the world and
+    /// follows it. Panel â†’ world: <c>goTo(entity)</c> selects a stop or vehicle in the world and
     /// puts the camera on it, through vanilla's own selected-info system.
     /// </summary>
     /// <remarks>
     /// Resolution order is ExtendedTransportManager's (<c>LineRequirementsCheckJob</c>): the entity
     /// itself, a vehicle's <c>CurrentRoute</c> (via its <c>Controller</c> for a trailer), then the
-    /// <c>ConnectedRoute</c>s of a stop or of a building's sub-objects — each entry's waypoint is
+    /// <c>ConnectedRoute</c>s of a stop or of a building's sub-objects â€” each entry's waypoint is
     /// owned by its line. A stop shared by several lines keeps the line already shown when it is
     /// one of them, else takes the first.
     /// </remarks>
@@ -47,14 +47,12 @@ namespace TransitPlanner.Systems {
             // Dijkstra lives in the UI, which need not be open), for the Reach heatmap / colouring.
             if (World.GetOrCreateSystemManaged<TP_InfoviewSystem>().Active) {
                 var stop = FindStop(picked);
-                m_Log.Debug($"Infoview click {picked} → stop {stop}");
                 if (stop != Entity.Null) ReachFromStop(stop);
             }
             if (!m_Visible.Value) return;
             var line = ResolveLine(picked, m_Selected.Value);
             if (line != Entity.Null && line != m_Selected.Value) {
                 m_Selected.Value = line;
-                m_Log.Debug($"Following world selection {picked} → line {line}");
             }
         }
 
@@ -64,7 +62,7 @@ namespace TransitPlanner.Systems {
         /// duration, board / change = half the line's headway), handed to the world overlay as a
         /// reach request so the Reach heatmap and building colouring pick it up.
         /// </summary>
-        private void ReachFromStop(Entity origin) {
+        internal void ReachFromStop(Entity origin) {
             var em = EntityManager;
             const float reachMax = 30f; // clock minutes
             // Lines as stop sequences with leg durations.
@@ -124,15 +122,14 @@ namespace TransitPlanner.Systems {
                 foreach (var (li, _) in atStop[cur.s]) if (li != cur.l) Relax(cur.s, li, cur.c + lineHead[li] / 2f);
             }
 
-            // Seconds → clock minutes; everything reachable goes to the overlay as the reach request.
+            // Seconds â†’ clock minutes; everything reachable goes to the overlay as the reach request.
             var rs = new List<Entity>(best.Count); var rm = new List<float>(best.Count);
             foreach (var kv in best) { rs.Add(kv.Key); rm.Add(kv.Value * 1440f / 4369f); }
             World.GetOrCreateSystemManaged<TP_WorldOverlaySystem>().Set(TP_WorldOverlaySystem.Mode.Reach, 0f, reachMax, rs.ToArray(), rm.ToArray(), false);
-            m_Log.Debug($"Reach from {origin}: {rs.Count} stop(s) evaluated");
         }
 
-        /// <summary>The stop behind a world selection: the entity itself, or — for a station — the first of its sub-objects that is one.</summary>
-        private Entity FindStop(Entity e) {
+        /// <summary>The stop behind a world selection: the entity itself, or â€” for a station â€” the first of its sub-objects that is one.</summary>
+        internal Entity FindStop(Entity e) {
             var em = EntityManager;
             if (!em.Exists(e)) return Entity.Null;
             if (em.HasComponent<Game.Routes.TransportStop>(e)) return e;
@@ -145,7 +142,7 @@ namespace TransitPlanner.Systems {
         }
 
         /// <summary>The line behind any transit-related entity, or Null.</summary>
-        private Entity ResolveLine(Entity e, Entity prefer) {
+        internal Entity ResolveLine(Entity e, Entity prefer) {
             var em = EntityManager;
             if (!em.Exists(e)) return Entity.Null;
             if (IsLine(e)) return e;
@@ -194,7 +191,6 @@ namespace TransitPlanner.Systems {
             m_LastWorldSelection = entity;
             m_SelectedInfo.SetSelection(entity);
             m_SelectedInfo.Focus(entity);
-            m_Log.Debug($"goTo {entity}");
         }
     }
 }

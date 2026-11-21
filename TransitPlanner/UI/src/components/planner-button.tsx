@@ -8,14 +8,16 @@ import styles from "./planner.module.scss";
 export const PlannerButton = () => {
     const visible = useValue(visible$.binding);
     return (
-        <Tooltip tooltip="Transit Planner">
-            <Button
-                variant="floating"
-                selected={visible}
-                onSelect={() => visible$.set(!visible)}
-            >
-                <Icon tinted src="Media/Game/Icons/Transportation.svg" className={styles.toggleIcon} />
-            </Button>
-        </Tooltip>
+        <div className={styles.toggleHost}>
+            <Tooltip tooltip="Transit Planner">
+                <Button
+                    variant="floating"
+                    selected={visible}
+                    onSelect={() => visible$.set(!visible)}
+                >
+                    <Icon tinted src="Media/Game/Icons/Transportation.svg" className={styles.toggleIcon} />
+                </Button>
+            </Tooltip>
+        </div>
     );
 };

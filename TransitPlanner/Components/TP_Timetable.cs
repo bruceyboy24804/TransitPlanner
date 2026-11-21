@@ -124,11 +124,13 @@ namespace TransitPlanner.Components {
 
     /// <summary>
     /// A stop past the anchor where a vehicle may not leave before its trip's anchor slot plus
-    /// <see cref="m_Offset"/>. Keyed by waypoint index like the anchor.
+    /// <see cref="m_Offset"/>. Keyed by waypoint index like the anchor. A waypoint may have several
+    /// entries with different windows (the stop matrix sets one per band); the first active one counts.
     /// </summary>
     [InternalBufferCapacity(0)]
     public struct TP_TimingPoint : IBufferElementData, ISerializable {
-        private const int kVersion = 1;
+        // v2: m_Start / m_End (older saves read as all day).
+        private const int kVersion = 2;
 
         /// <summary>Index into the line's <c>RouteWaypoint</c> buffer.</summary>
         public int m_Waypoint;
@@ -136,17 +138,31 @@ namespace TransitPlanner.Components {
         /// <summary>Frames after the anchor departure.</summary>
         public uint m_Offset;
 
+        /// <summary>When the point holds, frames of the day, <c>[m_Start, m_End)</c>; equal = all day, start &gt; end over midnight.</summary>
+        public uint m_Start;
+        public uint m_End;
+
+        /// <summary>Whether the point holds at <paramref name="frameOfDay"/>.</summary>
+        public bool ActiveAt(uint frameOfDay) =>
+            m_Start == m_End ||
+            (m_Start < m_End ? frameOfDay >= m_Start && frameOfDay < m_End : frameOfDay >= m_Start || frameOfDay < m_End);
+
         public void Serialize<TWriter>(TWriter writer) where TWriter : IWriter {
             writer.Write(kVersion);
             writer.Write(m_Waypoint);
             writer.Write(m_Offset);
+            writer.Write(m_Start);
+            writer.Write(m_End);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader {
             reader.Read(out int version);
             reader.Read(out m_Waypoint);
             reader.Read(out m_Offset);
-            _ = version;
+            if (version >= 2) {
+                reader.Read(out m_Start);
+                reader.Read(out m_End);
+            }
         }
     }
 

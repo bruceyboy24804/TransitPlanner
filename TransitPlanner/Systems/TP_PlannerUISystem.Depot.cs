@@ -43,7 +43,33 @@ namespace TransitPlanner.Systems {
             CreateTrigger<Entity[], Entity>("bindLines", (lines, depot) => { foreach (var l in lines) SetPreferredDepot(l, depot); });
         }
 
+        // Both getters run every UI frame and walk every depot; cached like ReadLines (see there).
+        private DepotRow[]  m_DepotRowsCache;
+        private int         m_DepotRowsFrame = -1;
+        private DepotInfo[] m_DepotsCache;
+        private Entity      m_DepotsLine;
+        private int         m_DepotsFrame = -1;
+        private const int   kDepotsEveryFrames = 30;
+
         private DepotRow[] ReadDepotRows() {
+            var frame = UnityEngine.Time.frameCount;
+            var every = m_Visible.Value ? kDepotsEveryFrames : kLinesHiddenEveryFrames;
+            if (m_DepotRowsCache != null && frame - m_DepotRowsFrame < every) return m_DepotRowsCache;
+            m_DepotRowsFrame = frame;
+            return m_DepotRowsCache = ReadDepotRowsNow();
+        }
+
+        private DepotInfo[] ReadDepots() {
+            var frame = UnityEngine.Time.frameCount;
+            var line  = m_Selected.Value;
+            if (m_DepotsCache != null && m_DepotsLine == line
+                && (!m_Visible.Value || frame - m_DepotsFrame < kDepotsEveryFrames)) return m_DepotsCache;
+            m_DepotsFrame = frame;
+            m_DepotsLine  = line;
+            return m_DepotsCache = ReadDepotsNow();
+        }
+
+        private DepotRow[] ReadDepotRowsNow() {
             var em = EntityManager;
 
             // Pass 1: per depot, the lines whose vehicles it owns (via each line's RouteVehicle →
@@ -101,7 +127,8 @@ namespace TransitPlanner.Systems {
                     type         = (int)data.m_TransportType,
                     available    = td.m_AvailableVehicles,
                     owned        = em.HasBuffer<OwnedVehicle>(depot) ? em.GetBuffer<OwnedVehicle>(depot, true).Length : 0,
-                    capacity     = data.m_VehicleCapacity,
+                    // With upgrades (an extra garage adds vehicles), as vanilla's vehicle panel reads it.
+                    capacity     = UpgradeUtils.TryGetCombinedComponent<TransportDepotData>(em, depot, em.GetComponentData<PrefabRef>(depot).m_Prefab, out var combined) ? combined.m_VehicleCapacity : data.m_VehicleCapacity,
                     hasAvailable = (td.m_Flags & TransportDepotFlags.HasAvailableVehicles) != 0,
                     starved      = starved,
                     lines        = dl.ToArray(),
@@ -111,7 +138,7 @@ namespace TransitPlanner.Systems {
             return rows.ToArray();
         }
 
-        private DepotInfo[] ReadDepots() {
+        private DepotInfo[] ReadDepotsNow() {
             var em   = EntityManager;
             var line = m_Selected.Value;
             if (!IsLine(line)) return System.Array.Empty<DepotInfo>();
@@ -142,6 +169,7 @@ namespace TransitPlanner.Systems {
                     available = td.m_AvailableVehicles,
                     owned     = em.HasBuffer<OwnedVehicle>(depot) ? em.GetBuffer<OwnedVehicle>(depot, true).Length : 0,
                     serving   = serving.TryGetValue(depot, out var s) ? s : 0,
+                    capacity  = UpgradeUtils.TryGetCombinedComponent<TransportDepotData>(em, depot, em.GetComponentData<PrefabRef>(depot).m_Prefab, out var cap) ? cap.m_VehicleCapacity : data.m_VehicleCapacity,
                 });
             }
             depots.Dispose();
@@ -154,12 +182,10 @@ namespace TransitPlanner.Systems {
             if (!IsLine(line)) return;
             if (depot == Entity.Null || !em.Exists(depot) || !em.HasComponent<Game.Buildings.TransportDepot>(depot)) {
                 if (em.HasComponent<TP_PreferredDepot>(line)) em.RemoveComponent<TP_PreferredDepot>(line);
-                m_Log.Debug($"setPreferredDepot for {line}: cleared");
                 return;
             }
             if (em.HasComponent<TP_PreferredDepot>(line)) em.SetComponentData(line, new TP_PreferredDepot { m_Depot = depot });
             else em.AddComponentData(line, new TP_PreferredDepot { m_Depot = depot });
-            m_Log.Debug($"setPreferredDepot for {line}: {depot}");
         }
     }
 }

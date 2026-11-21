@@ -1,4 +1,4 @@
-﻿namespace TransitPlanner.Systems {
+namespace TransitPlanner.Systems {
     #region Using Statements
 
     using System.Collections.Generic;
@@ -114,7 +114,7 @@
                 var waiting = em.HasComponent<WaitingPassengers>(wp) ? em.GetComponentData<WaitingPassengers>(wp) : default;
                 stops.Add(new MapStop {
                     entity      = stop,
-                    name        = m_Names.GetName(stop),
+                    name        = StopName(stop),
                     at          = segmentStart[i] / total,
                     waiting     = waiting.m_Count,
                     averageWait = waiting.m_AverageWaitingTime,

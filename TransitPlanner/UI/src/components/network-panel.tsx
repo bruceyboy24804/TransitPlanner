@@ -5,12 +5,12 @@ import { LocalizedEntityName } from "cs2/l10n";
 import { useRem } from "cs2/utils";
 import { Scrollable, Tooltip } from "cs2/ui";
 import classNames from "classnames";
-import { bindLines, createLine, editLineStops, goTo, infoviewActive$, openInfoview, rename, setWorldHighlight, setWorldOverlay, network$, networkGaps$, networkGround$, networkRoads$, networkTerrain$, networkVehicles$, selected$, setNetworkType, timeOfDay$ } from "../bindings";
+import { bindLines, createLine, editLineStops, goTo, infoviewActive$, openInfoview, rename, setWorldHighlight, setWorldOverlay, network$, networkShape$, networkGaps$, networkGround$, networkRoads$, networkTerrain$, networkVehicles$, selected$, setNetworkType, timeOfDay$ } from "../bindings";
 import { bestInsert, DepartureBoard, headwayAt, LayersDropdown, octilinear, perHour, schematicLayout, TimeBar } from "./network-extras";
 import { transport } from "cs2/bindings";
 import type { Entity } from "cs2/bindings";
 import { NULL_ENTITY, RouteSchedule } from "../types";
-import { NetDepot, NetLine, NetStop, NetVehicle, sameEntity } from "../types";
+import { NetDepot, NetLine, NetStop, NetVehicle, sameEntity, withShape } from "../types";
 import { vanilla } from "../vanilla";
 import { hsl } from "../colour";
 import { FlatButton } from "./flat-button";
@@ -18,6 +18,7 @@ import { TypeSelection } from "./type-sidebar";
 import { typeLabel } from "./planner-panel";
 import panel from "./planner.module.scss";
 import styles from "./network.module.scss";
+import { MapBackground } from "./map-background";
 
 // The network view: every line of the sidebar's type drawn through its stops' real positions, a
 // schematic of the whole network rather than one line at a time. Lines are polylines in their own
@@ -115,8 +116,18 @@ const reachFrom = (net: { stops: NetStop[]; lines: NetLine[] }, start: number, s
 const toClockMinutes = (seconds: number) => (seconds * 1440) / 4369;
 
 export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelection; onOpenInPlanner: (entity: NetLine["entity"], type: number, cargo: boolean) => void }) => {
-    const net = useValue(network$.binding);
-    const vehicles = useValue(networkVehicles$.binding);
+    // Live numbers once a second, geometry only when it changes; merged once per change of either,
+    // so everything below still sees one Network with paths and districts in it.
+    const liveNet = useValue(network$.binding);
+    const shape = useValue(networkShape$.binding);
+    const net = useMemo(() => withShape(liveNet, shape), [liveNet, shape]);
+    // Vehicle positions arrive ~10× a second. Only VehicleLayer redraws at that rate; the panel
+    // keeps a copy refreshed at most once a second (leg load colours, flow widths, the legend
+    // count) and the freshest list in a ref for the mouse hit test, so the whole map (lines,
+    // stops, labels, districts) no longer re-renders on every position update.
+    const [vehicles, setVehiclesSlow] = useState<readonly NetVehicle[]>([]);
+    const vehiclesRef = useRef<readonly NetVehicle[]>([]);
+    const slowAt = useRef(0);
     const [showVehicles, setShowVehicles] = useState(true);
     const selected = useValue(selected$.binding);
     const rem = useRem();
@@ -141,7 +152,6 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
     // line whose stops are being edited on the map.
     const [hour, setHour] = useState<number | null>(null);
     const [playing, setPlaying] = useState(false);
-    const now = useValue(timeOfDay$.binding);
     const [showGaps, setShowGaps] = useState(false);
     const gaps = useValue(networkGaps$.binding);
     const [schematic, setSchematic] = useState(false);
@@ -149,70 +159,8 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
     const [frozenReach, setFrozenReach] = useState<number[] | null>(null);
     const [editing, setEditing] = useState<{ line: NetLine; stops: Entity[] } | null>(null);
     const terrain = useValue(networkTerrain$.binding);
-    // Terrain: one path per height band plus one for water, as horizontal runs of cells merged
-    // into rectangles (world space, built once per version like the roads).
-    const terrainPaths = useMemo(() => {
-        const n = terrain.cells;
-        if (!n) return { bands: [] as string[][], water: [] as string[] };
-        const rect = (i0: number, i1: number, j: number) => {
-            const x = terrain.originX + i0 * terrain.cellX, y = terrain.originY + j * terrain.cellY;
-            const w = (i1 - i0) * terrain.cellX, h = terrain.cellY;
-            // Absolute commands only; the relative h/v forms are not something to trust here.
-            const x1 = (x + w).toFixed(0), y1 = (y + h).toFixed(0), x0 = x.toFixed(0), y0 = y.toFixed(0);
-            return `M${x0} ${y0}L${x1} ${y0}L${x1} ${y1}L${x0} ${y1}Z`;
-        };
-        const runs = (pick: (k: number) => boolean) => {
-            const d = new PathChunks(2000);
-            for (let j = 0; j < n; j++) {
-                let i = 0;
-                while (i < n) {
-                    if (!pick(j * n + i)) { i++; continue; }
-                    const i0 = i;
-                    while (i < n && pick(j * n + i)) i++;
-                    d.add(rect(i0, i, j));
-                }
-            }
-            return d.done();
-        };
-        const bands: string[][] = [];
-        for (let b = 0; b < terrain.bands; b++) bands.push(runs((k) => terrain.water[k] === 0 && terrain.band[k] === b));
-        return { bands, water: runs((k) => terrain.water[k] === 1) };
-    }, [terrain.version]);
     const ground = useValue(networkGround$.binding);
-    // Ground, same recipe as the roads: world-space path strings built once per version.
-    const groundPaths = useMemo(() => {
-        const blocks = new PathChunks(1500);
-        const b = ground.blocks ?? [];
-        for (let i = 0; i + 7 < b.length; i += 8) {
-            blocks.add(`M${b[i].toFixed(0)} ${b[i + 1].toFixed(0)}L${b[i + 2].toFixed(0)} ${b[i + 3].toFixed(0)}L${b[i + 4].toFixed(0)} ${b[i + 5].toFixed(0)}L${b[i + 6].toFixed(0)} ${b[i + 7].toFixed(0)}Z`);
-        }
-        const buildings = new PathChunks(1500);
-        const g = ground.buildings ?? [];
-        for (let i = 0; i + 4 < g.length; i += 5) {
-            // A rectangle of sizeX × sizeZ around (x, z), rotated by yaw (the building's forward).
-            const cx = g[i], cy = g[i + 1], hw = g[i + 2] / 2, hh = g[i + 3] / 2;
-            const a = (g[i + 4] * Math.PI) / 180, ca = Math.cos(a), sa = Math.sin(a);
-            const p = (dx: number, dy: number) => `${(cx + dx * ca + dy * sa).toFixed(0)} ${(cy - dx * sa + dy * ca).toFixed(0)}`;
-            buildings.add(`M${p(-hw, -hh)}L${p(hw, -hh)}L${p(hw, hh)}L${p(-hw, hh)}Z`);
-        }
-        return { blocks: blocks.done(), buildings: buildings.done() };
-    }, [ground.version]);
     const roads = useValue(networkRoads$.binding);
-    // Road paths are built once per layer version in WORLD coordinates and moved with one SVG
-    // transform, so panning a 20k-edge city never rebuilds a string. Bucketed by width so the
-    // three groups can carry a stroke each (stroke width is in world metres under the transform).
-    const roadPaths = useMemo(() => {
-        const build = (arr: number[]) => {
-            const buckets = [new PathChunks(1500), new PathChunks(1500), new PathChunks(1500)];
-            for (let i = 0; i + 6 < arr.length; i += 7) {
-                const w = arr[i + 6];
-                const b = w < 12 ? 0 : w < 24 ? 1 : 2;
-                buckets[b].add(`M${arr[i].toFixed(0)} ${arr[i + 1].toFixed(0)}L${arr[i + 2].toFixed(0)} ${arr[i + 3].toFixed(0)}L${arr[i + 4].toFixed(0)} ${arr[i + 5].toFixed(0)}`);
-            }
-            return buckets.map((c) => c.done());
-        };
-        return { roads: build(roads.roads ?? []), tracks: build(roads.tracks ?? []) };
-    }, [roads.version]);
     const drag = useRef<{ x: number; y: number; cx: number; cy: number } | null>(null);
     const FloatingMouseTooltip = vanilla.FloatingMouseTooltip;
     const { Checkbox } = vanilla;
@@ -275,6 +223,25 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
     const H = rect?.height ?? 0;
     // World z grows north; screen y grows down.
     const px = useCallback((x: number, y: number) => (view ? { x: (x - view.cx) * view.scale + W / 2, y: (view.cy - y) * view.scale + H / 2 } : { x: 0, y: 0 }), [view, W, H]);
+    // Culling for when the map is zoomed in: only what is on screen (plus a margin for big
+    // markers) is drawn, and line paths are clipped to the view, so a close zoom does not build
+    // and rasterise shapes thousands of pixels off-screen.
+    const CULL = rem * 40;
+    const vis = (q: { x: number; y: number }) => q.x > -CULL && q.x < W + CULL && q.y > -CULL && q.y < H + CULL;
+    /** A polyline as path data keeping only the segments that touch the view (pen lifted across the rest). */
+    const polyD = (pts: { x: number; y: number }[], closed: boolean) => {
+        let d = "", pen = false;
+        const n = pts.length, last = closed ? n : n - 1;
+        for (let k = 0; k < last; k++) {
+            const a = pts[k], b = pts[(k + 1) % n];
+            const on = !(Math.max(a.x, b.x) < -CULL || Math.min(a.x, b.x) > W + CULL || Math.max(a.y, b.y) < -CULL || Math.min(a.y, b.y) > H + CULL);
+            if (!on) { pen = false; continue; }
+            if (!pen) d += `M${a.x.toFixed(1)} ${a.y.toFixed(1)}`;
+            d += `L${b.x.toFixed(1)} ${b.y.toFixed(1)}`;
+            pen = true;
+        }
+        return d;
+    };
     const world = (sx: number, sy: number) => (view ? { x: (sx - W / 2) / view.scale + view.cx, y: view.cy - (sy - H / 2) / view.scale } : { x: 0, y: 0 });
     const local = (e: React.MouseEvent) => ({ x: e.clientX - (rect?.x ?? 0), y: e.clientY - (rect?.y ?? 0) });
     /** A stop's screen position, on the schematic layout when it is on. */
@@ -430,6 +397,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
             for (const s of stops) {
                 if (s.lines < 2 && view.scale * 500 < rem * 120) break; // single-line stops only when closer
                 const q = pp(s);
+                if (!vis(q)) continue;
                 const text = nameStr(s.name);
                 const w = text.length * charW;
                 if (fits(q.x + rem * 7, q.y + rem * 4, w, lineH)) out.push({ key: `S${s.entity.index}`, x: q.x + rem * 7, y: q.y + rem * 4, text, kind: "stop" });
@@ -437,6 +405,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
         }
         return out;
     }, [view, showLabels, net, W, H, rem, shownLine, linePoints, nameStr, posOf]);
+
 
     const onMouseDown = (e: React.MouseEvent) => {
         if (!view) return;
@@ -489,7 +458,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
         let next: Hover = null;
         let best = tolS;
         if (showVehicles && live && !layout) {
-            for (const v of vehicles) {
+            for (const v of vehiclesRef.current) {
                 if (!vehicleShown(v)) continue;
                 const q = px(v.x, v.y);
                 const d = Math.hypot(q.x - p.x, q.y - p.y);
@@ -577,34 +546,13 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
             <div className={styles.split}>
             <div ref={host} className={styles.canvas} onMouseDown={onMouseDown} onMouseMove={onMouseMove} onMouseUp={onMouseUp} onMouseLeave={onMouseLeave} onContextMenu={(e) => e.preventDefault()}>
                 <FloatingMouseTooltip screenSpacePosition alwaysVisible disabled={!hover || !!menu} tooltip={hover ? <Tip hover={hover} reachMinutes={reach && hover.kind === "stop" ? reach[net.stops.indexOf(hover.stop)] : undefined} /> : null} />
+                {/* Terrain, ground and roads as one canvas bitmap under the SVG (map-background.tsx). */}
+                {view && ready && !layout && (
+                    <MapBackground width={W} height={H} view={view} terrain={terrain} ground={ground} roads={roads}
+                        layers={{ terrain: showTerrain, ground: showGround, buildings: view.scale * 500 > rem * 12, roads: showRoads }} />
+                )}
                 {view && ready && (
                     <svg className={styles.svg} width={W} height={H}>
-                        {/* Roads and tracks in world space: matrix(s 0 0 -s tx ty) is exactly px(). Widths are real metres, floored to a pixel and a half. */}
-                        {/* Terrain under everything: height bands light → dark, water blue. */}
-                        {!layout && showTerrain && terrainPaths.bands.length > 0 && (
-                            <g transform={`matrix(${view.scale} 0 0 ${-view.scale} ${W / 2 - view.cx * view.scale} ${H / 2 + view.cy * view.scale})`}>
-                                {terrainPaths.bands.map((parts, b) => parts.map((d, k) => (
-                                    <path key={`b${b}-${k}`} d={d} className={styles.terrain} style={{ fillOpacity: 0.05 + (0.18 * b) / Math.max(1, terrainPaths.bands.length - 1) }} />
-                                )))}
-                                {terrainPaths.water.map((d, k) => <path key={`w${k}`} d={d} className={styles.water} />)}
-                            </g>
-                        )}
-                        {!layout && showGround && (
-                            <g transform={`matrix(${view.scale} 0 0 ${-view.scale} ${W / 2 - view.cx * view.scale} ${H / 2 + view.cy * view.scale})`}>
-                                {groundPaths.blocks.map((d, k) => <path key={`bl${k}`} d={d} className={styles.block} />)}
-                                {view.scale * 500 > rem * 12 && groundPaths.buildings.map((d, k) => <path key={`bd${k}`} d={d} className={styles.building} />)}
-                            </g>
-                        )}
-                        {!layout && showRoads && (
-                            <g transform={`matrix(${view.scale} 0 0 ${-view.scale} ${W / 2 - view.cx * view.scale} ${H / 2 + view.cy * view.scale})`}>
-                                {roadPaths.roads.map((parts, b) => parts.map((d, k) => (
-                                    <path key={`r${b}-${k}`} d={d} className={styles.road} style={{ strokeWidth: Math.max([8, 16, 28][b], 1.5 / view.scale) }} />
-                                )))}
-                                {roadPaths.tracks.map((parts, b) => parts.map((d, k) => (
-                                    <path key={`t${b}-${k}`} d={d} className={styles.track} style={{ strokeWidth: Math.max([4, 8, 12][b], 1.5 / view.scale) }} />
-                                )))}
-                            </g>
-                        )}
                         {/* Stop catchment: a walking radius around every shown stop, world metres. */}
                         {/* Coverage gaps: a square per 200 m cell of people with no stop in walking range, brighter with more people. */}
                         {!layout && showGaps && (
@@ -642,7 +590,8 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                             const pts: { x: number; y: number }[] = [];
                             for (let i = 0; i + 1 < d.points.length; i += 2) pts.push(px(d.points[i], d.points[i + 1]));
                             if (pts.length < 3) return null;
-                            const path = pts.map((q, k) => `${k === 0 ? "M" : "L"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ") + " Z";
+                            const path = polyD(pts, true);
+                            if (!path) return null;
                             const c = pts.reduce((a, q) => ({ x: a.x + q.x / pts.length, y: a.y + q.y / pts.length }), { x: 0, y: 0 });
                             return (
                                 <g key={`dist${d.entity.index}`}>
@@ -675,7 +624,8 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                             const width = live ? rem * (on || hot ? 5 : 3) : rem * ((on || hot ? 1.5 : 0) + Math.max(1.5, Math.min(7, 1.5 + perHour(hw) / 3)));
                             const legs = byLoad ? legLoads(l) : null;
                             if (!legs) {
-                                const d = pts.map((q, k) => `${k === 0 ? "M" : "L"}${q.x.toFixed(1)} ${q.y.toFixed(1)}`).join(" ") + " Z";
+                                const d = polyD(pts, true);
+                                if (!d) return null;
                                 const histLoad = !live ? l.history?.[hour as number] ?? -1 : -1;
                                 const stroke = byLoad && !live ? (histLoad >= 0 ? loadHue(histLoad) : "rgba(255,255,255,0.25)") : cssColor(l.color);
                                 return <path key={l.entity.index} d={d} className={cls} style={{ stroke, strokeWidth: width }} />;
@@ -684,7 +634,8 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                             return (
                                 <g key={l.entity.index}>
                                     {legs.map((leg, k) => {
-                                        const d = leg.points.map((i, j) => `${j === 0 ? "M" : "L"}${pts[i].x.toFixed(1)} ${pts[i].y.toFixed(1)}`).join(" ");
+                                        const d = polyD(leg.points.map((i) => pts[i]), false);
+                                        if (!d) return null;
                                         return <path key={k} d={d} className={cls} style={{ stroke: leg.load === null ? "rgba(255,255,255,0.25)" : loadHue(leg.load), strokeWidth: bandWidth(leg.volume, width), strokeLinejoin: "round" }} />;
                                     })}
                                 </g>
@@ -694,6 +645,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                         {reach && net.stops.map((s, i) => {
                             if (!stopShown(s)) return null;
                             const q = pp(s);
+                            if (!vis(q)) return null;
                             const hue = frozenReach ? deltaHue(i) : reachHue(reach[i]);
                             if (i === reachFromStop) return <circle key={`rc${s.entity.index}`} cx={q.x} cy={q.y} r={rem * 14} className={styles.reachOrigin} />;
                             if (!hue) return null;
@@ -701,12 +653,14 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                         })}
                         {!reach && net.stops.filter((s) => s.waiting > 0 && stopShown(s)).map((s) => {
                             const q = pp(s);
+                            if (!vis(q)) return null;
                             // Log scale, capped: queues run into the hundreds and a linear halo swallowed the map.
                             const r = rem * Math.min(28, 4 + 5 * Math.log2(1 + s.waiting));
                             return <circle key={`h${s.entity.index}`} cx={q.x} cy={q.y} r={r} className={classNames(styles.halo, s.waiting > 20 && styles.haloBusy)} />;
                         })}
                         {net.stops.filter(stopShown).map((s) => {
                             const q = pp(s);
+                            if (!vis(q)) return null;
                             const hot = hover?.kind === "stop" && sameEntity(hover.stop.entity, s.entity);
                             return (
                                 <circle
@@ -720,6 +674,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                         {/* Interchange rings: one arc per line calling at a multi-line stop, in its colour. */}
                         {net.stops.filter((s) => (s.lineIds?.length ?? 0) > 1 && stopShown(s)).map((s) => {
                             const q = pp(s);
+                            if (!vis(q)) return null;
                             const ids = s.lineIds;
                             const r = rem * 8;
                             const gap = 0.12;
@@ -738,6 +693,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                         {/* Depots: squares, red when starved. */}
                         {(net.depots ?? []).map((d) => {
                             const q = px(d.x, d.y);
+                            if (!vis(q)) return null;
                             const hot = hover?.kind === "depot" && sameEntity(hover.depot.entity, d.entity);
                             const s = rem * (hot ? 12 : 9);
                             return <rect key={`d${d.entity.index}`} x={q.x - s / 2} y={q.y - s / 2} width={s} height={s} rx={rem * 1.5} className={classNames(styles.depot, d.starved && styles.depotStarved, d.available === 0 && !d.starved && styles.depotEmpty)} />;
@@ -776,21 +732,14 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                                 </g>
                             );
                         })()}
-                        {showVehicles && live && !layout && vehicles.filter(vehicleShown).map((v) => {
-                            const q = px(v.x, v.y);
-                            const line = net.lines.find((l) => sameEntity(l.entity, v.line));
-                            const load = v.capacity > 0 ? Math.min(1, v.riders / v.capacity) : 0;
-                            const hot = hover?.kind === "vehicle" && sameEntity(hover.vehicle.entity, v.entity);
-                            const r = rem * (hot ? 6 : 4.5);
-                            const stroke = line ? cssColor(line.color) : "white";
-                            return (
-                                <g key={`v${v.entity.index}`} className={classNames(styles.vehicle, v.returning && styles.vehicleReturning)}>
-                                    {/* Ring in the line colour; fill grows with load; hollow while boarding. */}
-                                    <circle cx={q.x} cy={q.y} r={r} className={styles.vehicleRing} style={{ stroke }} />
-                                    {!v.boarding && load > 0 && <circle cx={q.x} cy={q.y} r={r * Math.sqrt(load)} className={styles.vehicleFill} style={{ fill: stroke }} />}
-                                </g>
-                            );
-                        })}
+                        <VehicleLayer show={showVehicles && live && !layout} lines={net.lines} rem={rem} px={px} vis={vis} shown={vehicleShown}
+                            hot={hover?.kind === "vehicle" ? hover.vehicle.entity.index : -1}
+                            onVehicles={(list) => {
+                                vehiclesRef.current = list;
+                                // Date.now, not performance.now: the latter does not advance within a Gameface script run.
+                                const t = Date.now();
+                                if (t - slowAt.current >= SLOW_VEHICLES_MS) { slowAt.current = t; setVehiclesSlow(list); }
+                            }} />
                         {showLabels && labels.map((l) => (
                             <text key={l.key} x={l.x} y={l.y} className={l.kind === "line" ? styles.lineLabel : styles.label} style={l.kind === "line" ? { fill: l.color } : undefined}>{l.text}</text>
                         ))}
@@ -828,8 +777,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
             </div>
             <div className={styles.side}>
                 {boardStop >= 0 && ready && (
-                    <DepartureBoard net={net} stopIdx={boardStop} hour={hour}
-                        from={hour === null ? now : Math.round((hour / 24) * 262144)} onClose={() => setBoardStop(-1)} />
+                    <ClockedBoard net={net} stopIdx={boardStop} hour={hour} onClose={() => setBoardStop(-1)} />
                 )}
                 <div className={styles.sideHead}>
                     <span className={panel.sectionTitle}>Lines</span>
@@ -858,7 +806,7 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
                 </Scrollable>
             </div>
             </div>
-            <TimeBar hour={hour} onHour={setHour} playing={playing} onPlaying={setPlaying} now={now} />
+            <ClockedTimeBar hour={hour} onHour={setHour} playing={playing} onPlaying={setPlaying} />
             <div className={styles.legend}>
                 {!live && <span className={styles.legendItem}>{`${String(hour).padStart(2, "0")}:00 as scheduled: line width = vehicles per hour, faded = not running${byLoad ? ", colour = that hour's measured load" : ""}`}</span>}
                 {showGaps && <span className={styles.legendItem}>red squares: people with no stop of this type within 400 m (brighter = more)</span>}
@@ -882,6 +830,54 @@ export const NetworkPanel = ({ typeSel, onOpenInPlanner }: { typeSel: TypeSelect
  * shown lines. Empty space while sketching: finish / cancel. Vanilla line actions are the same
  * cs2/bindings transport.* triggers the Fleet tab rows use.
  */
+/** How often the panel's slow copy of the vehicles refreshes (leg loads, flow widths, legend count). */
+const SLOW_VEHICLES_MS = 1000;
+/** Vehicle ring radius in rem, and when hovered. */
+const VEHICLE_R_REM = 4.5;
+const VEHICLE_HOT_R_REM = 6;
+
+/**
+ * The live vehicles, drawn by a component of their own so a position update (~10× a second)
+ * redraws only these rings, not the whole map. It owns the binding and passes every list up
+ * through `onVehicles` (kept in a ref, so a new callback each render does not matter).
+ */
+const VehicleLayer = ({ show, lines, rem, px, vis, shown, hot, onVehicles }: {
+    readonly show: boolean;
+    readonly lines: readonly NetLine[];
+    readonly rem: number;
+    readonly px: (x: number, y: number) => { x: number; y: number };
+    readonly vis: (q: { x: number; y: number }) => boolean;
+    readonly shown: (v: NetVehicle) => boolean;
+    /** Entity index of the hovered vehicle, -1 for none. */
+    readonly hot: number;
+    readonly onVehicles: (list: readonly NetVehicle[]) => void;
+}): JSX.Element | null => {
+    const vehicles = useValue(networkVehicles$.binding);
+    const report = useRef(onVehicles);
+    report.current = onVehicles;
+    useEffect(() => { report.current(vehicles); }, [vehicles]);
+    const colourOf = useMemo(() => new Map(lines.map((l) => [l.entity.index, cssColor(l.color)] as const)), [lines]);
+    if (!show) return null;
+    return (
+        <g>
+            {vehicles.filter(shown).map((v) => {
+                const q = px(v.x, v.y);
+                if (!vis(q)) return null;
+                const load = v.capacity > 0 ? Math.min(1, v.riders / v.capacity) : 0;
+                const r = rem * (v.entity.index === hot ? VEHICLE_HOT_R_REM : VEHICLE_R_REM);
+                const stroke = colourOf.get(v.line.index) ?? "white";
+                return (
+                    <g key={`v${v.entity.index}`} className={classNames(styles.vehicle, v.returning && styles.vehicleReturning)}>
+                        {/* Ring in the line colour; fill grows with load; hollow while boarding. */}
+                        <circle cx={q.x} cy={q.y} r={r} className={styles.vehicleRing} style={{ stroke }} />
+                        {!v.boarding && load > 0 && <circle cx={q.x} cy={q.y} r={r * Math.sqrt(load)} className={styles.vehicleFill} style={{ fill: stroke }} />}
+                    </g>
+                );
+            })}
+        </g>
+    );
+};
+
 const ContextMenu = ({ x, y, target, net, sketch, inSketch, reachMode, shownLines, onClose, onOpen, onSolo, onHide, onEdit, onReach, onSketchAdd, onSketchRemove, onSketchFinish, onSketchCancel }: {
     x: number; y: number; target: Hover;
     net: { stops: NetStop[]; lines: NetLine[]; depots: NetDepot[]; type: number };
@@ -1122,4 +1118,15 @@ const distToSegment = (p: { x: number; y: number }, a: { x: number; y: number },
     const len2 = dx * dx + dy * dy;
     const t = len2 === 0 ? 0 : Math.max(0, Math.min(1, ((p.x - a.x) * dx + (p.y - a.y) * dy) / len2));
     return Math.hypot(p.x - (a.x + t * dx), p.y - (a.y + t * dy));
+};
+
+// The game clock changes every simulation frame. Subscribing to it in the map made the whole map
+// (lines, stops, labels, rings…) re-render on every tick; only these two need it, so they read it.
+const ClockedTimeBar = (p: { hour: number | null; onHour: (h: number | null) => void; playing: boolean; onPlaying: (b: boolean) => void }) => {
+    const now = useValue(timeOfDay$.binding);
+    return <TimeBar {...p} now={now} />;
+};
+const ClockedBoard = ({ net, stopIdx, hour, onClose }: { net: Parameters<typeof DepartureBoard>[0]["net"]; stopIdx: number; hour: number | null; onClose: () => void }) => {
+    const now = useValue(timeOfDay$.binding);
+    return <DepartureBoard net={net} stopIdx={stopIdx} hour={hour} from={hour === null ? now : Math.round((hour / 24) * 262144)} onClose={onClose} />;
 };

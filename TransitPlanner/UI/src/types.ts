@@ -149,6 +149,12 @@ export interface Schedule {
     enabled: boolean;
     overrideUnbunching: boolean;
     unbunching: number;
+    /** Real-world loop minutes (0 = off, REAL_LOOP_AUTO = estimated): band headways are then real minutes, stretched to the in-game loop. */
+    realLoop: number;
+    /** Read-only from the game: the real loop Auto estimates from the line's length, minutes. */
+    realLoopAuto?: number;
+    /** Read-only from the game: the in-game stable loop, clock minutes. */
+    gameLoop?: number;
     /** Stretches of the day the line does not run (frames of day, start < end), sorted. */
     closed: { start: number; end: number }[];
     /** 0 flat (vanilla / band fare), 1 base + per-km. Mirrors Components/FareMode. */
@@ -171,8 +177,8 @@ export interface Schedule {
     /** Explicit departures, frames of day (List mode). */
     timetableDepartures: number[];
     timingPoints: TimingPoint[];
-    /** Wait-for-load stations: waypoint index, load share to wait for, longest hold (frames). */
-    loadWaits: { waypoint: number; minLoad: number; maxWait: number; minWait?: number }[];
+    /** Wait-for-load stations: waypoint index, load share to wait for, longest hold (frames), and when (frames of day, start == end = all day). */
+    loadWaits: { waypoint: number; minLoad: number; maxWait: number; minWait?: number; minGap?: number; alpha?: number; slack?: number; start?: number; end?: number; keepTime?: boolean }[];
     /** Stops the line drives past (bus lines, plain stops): waypoint index and window, frames of the day (start == end = all day). */
     skipStops?: SkipStop[];
     /** Read-only: the fleet a TargetLoad band has arrived at (0 = none yet). */
@@ -188,6 +194,9 @@ export interface TimingPoint {
     waypoint: number;
     /** Frames after the anchor departure. */
     offset: number;
+    /** When it holds, frames of day (start == end or absent = all day). */
+    start?: number;
+    end?: number;
 }
 
 export interface PunctualitySample {
@@ -211,6 +220,8 @@ export interface DepotInfo {
     owned: number;
     /** Of the selected line's vehicles, how many this depot owns. */
     serving: number;
+    /** Vehicles it can hold, with its upgrades. */
+    capacity?: number;
 }
 
 export interface DepotLine {
@@ -347,9 +358,19 @@ export const NIGHT_START = TICKS_PER_DAY * (11 / 12);
 
 export const framesToMinutes = (frames: number) => (frames * 1440) / TICKS_PER_DAY;
 export const minutesToFrames = (minutes: number) => (minutes * TICKS_PER_DAY) / 1440;
+/**
+ * Simulation frames per clock unit: 1 in vanilla, more under a mod that lengthens the day (Realistic
+ * Time and Traffic, RealisticTrips — GitHub issue #1). Measured in C# (Domain/DayClock.cs), sent as
+ * the `dayScale` binding and set here by the panel. Clock times (frames of the day, timetable
+ * minutes) are unaffected; it only matters where simulation seconds or frames become clock time.
+ */
+let dayScale = 1;
+export const setDayScale = (scale: number) => { dayScale = scale > 0 ? scale : 1; };
 /** Simulation seconds -> clock minutes of the game day. */
-export const secondsToMinutes = (seconds: number) => (seconds * 1440) / SECONDS_PER_DAY;
-export const minutesToSeconds = (minutes: number) => (minutes * SECONDS_PER_DAY) / 1440;
+export const secondsToMinutes = (seconds: number) => (seconds * 1440) / (SECONDS_PER_DAY * dayScale);
+export const minutesToSeconds = (minutes: number) => (minutes * SECONDS_PER_DAY * dayScale) / 1440;
+/** Simulation seconds (a headway, a leg time) as clock frames of the day. */
+export const simSecondsToFrames = (seconds: number) => (seconds * 60) / dayScale;
 
 /** hh:mm of a frame of the day. */
 export const formatTimeOfDay = (frame: number) => {
@@ -510,6 +531,37 @@ export interface Network {
     districts: NetDistrict[];
 }
 
+/** One line's drawn geometry, from `networkShape` (NetLine.path / legStarts arrive empty on `network`). */
+export interface NetShapeLine {
+    readonly entity: Entity;
+    readonly path: readonly number[];
+    readonly legStarts: readonly number[];
+}
+
+/** The network's geometry (Domain/NetworkDtos.cs NetShape): re-sent only when a line or district changes. */
+export interface NetShape {
+    readonly version: number;
+    readonly type: TransportType;
+    readonly cargo: boolean;
+    readonly lines: readonly NetShapeLine[];
+    readonly districts: readonly NetDistrict[];
+}
+
+/** The live network with its geometry put back: each line's path / legStarts and the districts from the shape. */
+export const withShape = (net: Network, shape: NetShape): Network => {
+    if (!shape.lines.length && !shape.districts.length) return net;
+    const byLine = new Map(shape.lines.map((l) => [l.entity.index, l] as const));
+    return {
+        ...net,
+        lines: net.lines.map((l) => {
+            const g = byLine.get(l.entity.index);
+            // `path` / `legStarts` are typed mutable on NetLine; the shape's arrays are only read.
+            return g ? { ...l, path: g.path as number[], legStarts: g.legStarts as number[] } : l;
+        }),
+        districts: shape.districts as NetDistrict[],
+    };
+};
+
 /** Every road / track edge, seven floats each: x0 y0, xm ym, x1 y1, width (world x/z). */
 export interface RoadLayer {
     version: number;
@@ -662,12 +714,28 @@ export interface Rule {
     serviceHours?: RuleServiceHours | null;
     timetable?: RuleTimetable | null;
     options?: RuleOptions | null;
+    /** Several conditions (the node graph); when present they replace trigger/threshold/hour. */
+    conditions?: RuleCondition[];
+    /** With conditions: fire when ANY passes (else only when ALL pass). */
+    any?: boolean;
 }
+
+/** Domain/RuleDtos.cs RuleCondition. */
+export interface RuleCondition { trigger: RuleTrigger; threshold: number; hour: number; not: boolean }
 
 export interface RuleSet {
     version: number;
     rules: Rule[];
+    /** The Rules tab's node graph, as JSON (opaque to C#). */
+    graph?: string;
 }
+
+/** Domain/RuleDtos.cs RuleLive: how a rule did on its last tick. */
+export interface RuleLive { id: string; inScope: number; passing: number[]; firing: number; sinceApplied: number; lastApplied: number; firingLines?: string[]; active?: number }
+/** Domain/RuleGraph.cs RuleNodeLive: a graph node's output over the last tick. */
+export interface RuleNodeLive { id: string; trueCount: number; count: number; min: number; max: number; hasFocus: boolean; focus: number }
+/** Domain/RuleGraph.cs RuleLogEntry. */
+export interface RuleLogEntry { seq: number; time: number; rule: string; ruleName: string; line: string; text: string; alert: boolean }
 
 /** Game.Routes.RouteOption. */
 export enum RouteOption {
@@ -703,6 +771,74 @@ export const transportTypeId: Record<number, string> = {
 };
 
 export const NULL_ENTITY: Entity = { index: 0, version: 0 };
+/** Domain/DepartureDtos.cs DepartureStatus. */
+export enum DepartureStatus {
+    Running = 0,
+    Boarding = 1,
+    HeldTimetable = 2,
+    HeldTimingPoint = 3,
+    WaitingForLoad = 4,
+    Held = 5,
+    Returning = 6,
+    HeldByDispatcher = 7,
+}
+
+/** Frames are relative to the board's `now` (frame of the day it was read at). */
+export interface DepartureVehicle {
+    entity: Entity;
+    name: Name;
+    stop: number;
+    status: DepartureStatus;
+    eta: number;
+    late: number;
+    hasLate: boolean;
+    riders: number;
+    capacity: number;
+    /** Waypoint index of the dispatcher's instruction, −1 none. */
+    dispatchWaypoint: number;
+    dispatchRelease: boolean;
+    /** Position along the line in stop units (stop k = k). */
+    progress: number;
+}
+
+export interface DepartureCall {
+    vehicle: number;
+    expected: number;
+    scheduled: number;
+    hasScheduled: boolean;
+    passes: boolean;
+    here: boolean;
+    dispatched: boolean;
+    /** Ghost: arrival, end of the fixed part, latest it could leave (frames from now); anchor late tolerance, timing-point margin (frames). */
+    arrive?: number;
+    minLeave?: number;
+    maxLeave?: number;
+    tolerance?: number;
+    slack?: number;
+}
+
+export interface DepartureStop {
+    entity: Entity;
+    name: Name;
+    waypoint: number;
+    anchor: boolean;
+    timingPoint: boolean;
+    loadWait: boolean;
+    skipped: boolean;
+    waiting: number;
+    calls: DepartureCall[];
+}
+
+export interface DepartureBoard {
+    valid: boolean;
+    entity: Entity;
+    now: number;
+    timetabled: boolean;
+    headway: number;
+    vehicles: DepartureVehicle[];
+    stops: DepartureStop[];
+}
+
 export const sameEntity = (a: Entity, b: Entity) => a.index === b.index && a.version === b.version;
 
 /**
@@ -712,3 +848,11 @@ export const sameEntity = (a: Entity, b: Entity) => a.index === b.index && a.ver
  */
 export const byLine = <T extends { entity: Entity; type: number; cargo?: boolean }>(a: T, b: T) =>
     Number(a.cargo ?? false) - Number(b.cargo ?? false) || a.type - b.type || a.entity.index - b.entity.index;
+
+/** Domain/RecorderDtos.cs DepartureReason. */
+export enum DepartureReason { Normal = 0, OnTime = 1, HeldForTimetable = 2, LeftLate = 3, Released = 4, HeldByYou = 5, Filled = 6, WaitExpired = 7, MinHold = 8, Unbunching = 9, Early = 10, LeftForTime = 11 }
+export interface RecorderEntry { vehicle: number; waypoint: number; stop: number; arrive: number; depart: number; scheduled: number; hasScheduled: boolean; reason: DepartureReason; load: number }
+export interface RecorderVehicle { entity: Entity; name: Name | null; active: boolean }
+export interface RecorderStop { entity: Entity; name: Name; waypoint: number; anchor: boolean; timingPoint: boolean; loadWait: boolean }
+/** Times relative to `now` (frame of day it was read). */
+export interface RecorderBoard { valid: boolean; entity: Entity; now: number; stops: RecorderStop[]; vehicles: RecorderVehicle[]; entries: RecorderEntry[] }
