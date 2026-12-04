@@ -105,6 +105,12 @@ namespace TransitPlanner.Domain {
         public bool enabled;
         public bool overrideUnbunching;
         public float unbunching;
+        /// <summary>Real-world loop minutes (0 = off, −1 = Auto): headways are then real minutes, scaled to the in-game loop.</summary>
+        public float realLoop;
+        /// <summary>Read-only: the real loop Auto estimates from the line's length, minutes.</summary>
+        public float realLoopAuto;
+        /// <summary>Read-only: the in-game stable loop in clock minutes, for the UI's real-loop stretch.</summary>
+        public float gameLoop;
         /// <summary>Stretches of the day the line does not run (TP_ClosedPeriod), sorted.</summary>
         public ClosedDto[] closed = System.Array.Empty<ClosedDto>();
         /// <summary><see cref="Components.FareMode"/> as int: 0 flat (vanilla / band fare), 1 by distance.</summary>
@@ -152,6 +158,16 @@ namespace TransitPlanner.Domain {
         public uint maxWait;
         /// <summary>Frames: the shortest hold.</summary>
         public uint minWait;
+        /// <summary>Frames: the shortest time between two departures here ("Space out"), 0 = off.</summary>
+        public uint minGap;
+        /// <summary>Smart spacing: control strength α (0 = off) and planned slack d̄ (clock frames).</summary>
+        public float alpha;
+        public uint slack;
+        /// <summary>When the stop waits, frames of the day (start == end = all day).</summary>
+        public uint start;
+        public uint end;
+        /// <summary>Leave on time: on a timetabled line the hold ends at the vehicle's time here.</summary>
+        public bool keepTime;
     }
 
     /// <summary>A skipped stop: waypoint index and window, frames of the day (start == end = all day).</summary>
@@ -167,10 +183,12 @@ namespace TransitPlanner.Domain {
         public uint end;
     }
 
-    /// <summary>A timing point: waypoint index and frames after the anchor departure.</summary>
+    /// <summary>A timing point: waypoint index, frames after the anchor departure, and when it holds (frames of the day, start == end = all day).</summary>
     public class TimingPointDto {
         public int waypoint;
         public uint offset;
+        public uint start;
+        public uint end;
     }
 
     /// <summary>One hour of a timetabled line's punctuality (TP_Punctuality).</summary>
@@ -235,6 +253,8 @@ namespace TransitPlanner.Domain {
         public int owned;
         /// <summary>How many of the selected line's vehicles this depot owns right now.</summary>
         public int serving;
+        /// <summary>Vehicles it can hold, with its upgrades (garages).</summary>
+        public int capacity;
     }
 
     /// <summary>One line as seen from a depot's row.</summary>
@@ -319,5 +339,37 @@ namespace TransitPlanner.Domain {
         public HourSample[] history = System.Array.Empty<HourSample>();
         /// <summary>24 entries when the line has been timetabled, else empty.</summary>
         public PunctualitySample[] punctuality = System.Array.Empty<PunctualitySample>();
+    }
+
+    /// <summary>One station of the Stations tab: a building with stops, or a lone stop.</summary>
+    public class StationRow {
+        public Entity entity;
+        public NameSystem.Name name;
+        /// <summary>The district it stands in (a road stop: the district on either side of its road); empty when none.</summary>
+        public NameSystem.Name district;
+        public bool hasDistrict;
+        /// <summary>People waiting, summed over every line's waypoints here.</summary>
+        public int waiting;
+        public StationLine[] lines = System.Array.Empty<StationLine>();
+    }
+
+    /// <summary>A line calling at a station, and what it does there.</summary>
+    public class StationLine {
+        public Entity entity;
+        public NameSystem.Name name;
+        public Color color;
+        public int type;
+        public bool cargo;
+        /// <summary>The stop it calls at, and its waypoint index on the line.</summary>
+        public Entity stop;
+        public int waypoint;
+        /// <summary>"" normal, "departure", "timed", "space", "wait", "load", "skip".</summary>
+        public string mode = "";
+        /// <summary>Its next timetabled times here (departure stop and timed stops, frames of the day); empty otherwise.</summary>
+        public uint[] times = System.Array.Empty<uint>();
+        /// <summary>Clock minutes between vehicles (the live headway), for lines without times here.</summary>
+        public float everyMinutes;
+        /// <summary>The line has a timetable (somewhere): "timed" needs one to measure from.</summary>
+        public bool timetable;
     }
 }

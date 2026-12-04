@@ -2,11 +2,15 @@
 // stated inside the popup because vanilla's menu does not inherit it (BTS found rows rendering
 // black on near-black).
 
+// 420 rem where there is room; shrinks to fit a narrower column (the rules graph's inspector is
+// 360 rem — a fixed basis ran the toggle off its right edge).
 .host {
     display: flex;
     flex-direction: column;
     width: 420rem;
-    flex: 0 0 420rem;
+    max-width: 100%;
+    min-width: 0;
+    flex: 0 1 420rem;
 }
 
 // The host inside a column (the depot picker sits under its hint, not in a row): `.host`'s

@@ -87,7 +87,7 @@ namespace TransitPlanner.Systems {
         /// name" = "save the current bands as a new plan"). Per-band models are not stashed, so the
         /// line's own model selection is restored first, as setSchedule does.
         /// </summary>
-        private void SwitchPlan(Entity[] lines, string name) {
+        internal void SwitchPlan(Entity[] lines, string name) {
             var em = EntityManager;
             var target = TP_BoardLink.Clip(string.IsNullOrWhiteSpace(name) ? kDefaultPlan : name.Trim());
             foreach (var line in lines ?? System.Array.Empty<Entity>()) {
@@ -216,7 +216,8 @@ namespace TransitPlanner.Systems {
                 if (!em.HasComponent<TransportDepotData>(prefab)) continue;
                 var data = em.GetComponentData<TransportDepotData>(prefab);
                 if ((int)data.m_TransportType != m_BoardType) continue;
-                board.depotCapacity += data.m_VehicleCapacity;
+                // With upgrades (an extra garage adds vehicles), as vanilla's vehicle panel reads it.
+                board.depotCapacity += UpgradeUtils.TryGetCombinedComponent<TransportDepotData>(em, depot, prefab, out var combined) ? combined.m_VehicleCapacity : data.m_VehicleCapacity;
                 board.depotAvailable += em.GetComponentData<Game.Buildings.TransportDepot>(depot).m_AvailableVehicles;
             }
             depots.Dispose();

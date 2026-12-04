@@ -1,0 +1,202 @@
+// The line workspace's views (Timetable tab): matrix, band cards, checks, Ghost, Recorder,
+// Corridor. SVG colours are rgb() literals (hsl() is not parsed); borders are longhands.
+
+.host {
+    position: relative;
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+    margin-bottom: 10rem;
+    padding: 6rem 8rem;
+    // No box of its own: it sits straight on the panel, like the schedule timeline.
+    background-color: rgba(0, 0, 0, 0);
+    border-top-left-radius: 6rem; border-top-right-radius: 6rem; border-bottom-left-radius: 6rem; border-bottom-right-radius: 6rem;
+}
+
+.bar { display: flex; flex-direction: row; align-items: center; flex-wrap: wrap; margin-bottom: 4rem; }
+.bar > * { margin-right: 4rem; }
+.barTitle { font-size: 13rem; letter-spacing: 1rem; color: rgba(255, 255, 255, 0.9); margin-right: 10rem; }
+.barHint { font-size: 11rem; color: rgba(255, 255, 255, 0.55); }
+.spacer { flex: 1 1 auto; }
+
+// --- SVG shared ------------------------------------------------------------------------------------
+
+.grid { stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.gridMajor { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.axis { fill: rgba(255, 255, 255, 0.55); font-size: 10rem; }
+.label { fill: rgba(255, 255, 255, 0.8); font-size: 11rem; }
+.labelHot { fill: rgb(255, 255, 255); font-size: 11rem; }
+.labelDim { fill: rgba(255, 255, 255, 0.45); font-size: 11rem; }
+.head { fill: rgba(255, 255, 255, 0.85); font-size: 11rem; }
+.headSub { fill: rgba(255, 255, 255, 0.5); font-size: 9rem; }
+.now { stroke: rgb(255, 205, 90); stroke-width: 1.5; }
+.nowText { fill: rgb(255, 205, 90); font-size: 10rem; }
+.rowBand { fill: rgba(255, 255, 255, 0.03); }
+.rowHot { fill: rgba(255, 255, 255, 0.08); }
+.footer { fill: rgba(255, 255, 255, 0.7); font-size: 11rem; }
+.footerHint { fill: rgba(255, 205, 90, 0.85); font-size: 10rem; }
+
+// --- Matrix ----------------------------------------------------------------------------------------
+
+.cell { fill: rgba(255, 255, 255, 0.04); stroke: rgba(255, 255, 255, 0.08); stroke-width: 1; }
+.cellOff { fill: rgba(0, 0, 0, 0.25); }
+.mSkip { fill: rgb(190, 120, 255); }
+.mWait { fill: rgb(110, 205, 130); }
+.mTime { fill: rgb(255, 205, 90); }
+.mPart { opacity: 0.4; }
+.mGhost { fill: none; stroke: rgba(255, 255, 255, 0.12); stroke-width: 1; }
+.cellPaint { fill: none; stroke: rgb(255, 255, 255); stroke-width: 1.5; }
+.colNow { fill: rgba(255, 205, 90, 0.07); }
+
+.toolSw { width: 10rem; height: 10rem; margin-right: 4rem; border-top-left-radius: 2rem; border-top-right-radius: 2rem; border-bottom-left-radius: 2rem; border-bottom-right-radius: 2rem; }
+.swSkip { background-color: rgb(190, 120, 255); }
+.swWait { background-color: rgb(110, 205, 130); }
+.swTime { background-color: rgb(255, 205, 90); }
+
+// --- Band cards --------------------------------------------------------------------------------------
+
+.cards { display: flex; flex-direction: row; flex-wrap: wrap; margin-bottom: 6rem; }
+.card {
+    display: flex; flex-direction: column;
+    width: 168rem; margin-right: 6rem; margin-bottom: 6rem; padding: 6rem 8rem;
+    background-color: rgba(255, 255, 255, 0.05);
+    border-left-width: 3rem; border-left-style: solid; border-left-color: rgba(255, 255, 255, 0.2);
+    border-top-left-radius: 4rem; border-top-right-radius: 4rem; border-bottom-left-radius: 4rem; border-bottom-right-radius: 4rem;
+    color: rgb(255, 255, 255);
+}
+.card:hover { background-color: rgba(255, 255, 255, 0.1); }
+.cardSel { background-color: rgba(255, 205, 90, 0.14); }
+.cardLive { border-left-color: rgb(255, 205, 90); }
+.cardTime { font-size: 11rem; color: rgba(255, 255, 255, 0.6); }
+.cardMode { font-size: 13rem; margin-top: 2rem; }
+.cardValue { font-size: 18rem; color: rgb(255, 225, 150); margin-top: 2rem; }
+.cardLine { font-size: 11rem; color: rgba(255, 255, 255, 0.75); margin-top: 2rem; }
+.cardWarn { font-size: 11rem; color: rgb(240, 140, 120); margin-top: 2rem; }
+.progTrack { height: 4rem; margin-top: 5rem; background-color: rgba(255, 255, 255, 0.1); }
+.progFill { height: 4rem; background-color: rgb(90, 150, 230); }
+.fleetTrack { display: flex; flex-direction: row; height: 6rem; margin-top: 4rem; background-color: rgba(255, 255, 255, 0.1); }
+.fleetFill { height: 6rem; background-color: rgb(120, 200, 255); }
+.fleetShort { height: 6rem; background-color: rgba(240, 95, 80, 0.7); }
+
+// --- Checks (what the plan assumes / warnings) -------------------------------------------------------
+
+.checks { display: flex; flex-direction: column; margin-bottom: 6rem; }
+.checkHead { font-size: 10rem; letter-spacing: 1rem; text-transform: uppercase; color: rgba(255, 255, 255, 0.45); margin-top: 4rem; margin-bottom: 2rem; }
+.check { display: flex; flex-direction: row; align-items: center; padding: 2rem 0; }
+.checkText { font-size: 12rem; color: rgba(255, 255, 255, 0.85); flex: 1 1 auto; }
+.checkWarn { font-size: 12rem; color: rgb(250, 160, 140); flex: 1 1 auto; }
+.checkOk { font-size: 12rem; color: rgb(140, 215, 140); flex: 1 1 auto; }
+.link { font-size: 11rem; color: rgb(255, 205, 90); margin-left: 8rem; padding: 1rem 6rem; background-color: rgba(255, 205, 90, 0.12); border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem; }
+.link:hover { background-color: rgba(255, 205, 90, 0.3); }
+.editLine { display: flex; flex-direction: row; align-items: center; padding-left: 12rem; }
+
+// --- Ghost / Recorder / Corridor -------------------------------------------------------------------
+
+.travel { stroke-width: 2; opacity: 0.55; }
+.fixed { opacity: 0.95; }
+.stretch { opacity: 0.3; }
+.stretchEdge { stroke: rgb(255, 255, 255); stroke-width: 1.5; stroke-dasharray: 2 2; }
+.land { fill: rgb(255, 255, 255); stroke: rgb(20, 20, 20); stroke-width: 1; }
+.landHot { fill: rgb(255, 205, 90); stroke: rgb(20, 20, 20); stroke-width: 1; }
+.sched { fill: rgb(255, 205, 90); }
+.tol { stroke: rgb(255, 205, 90); stroke-width: 2; opacity: 0.7; }
+.slack { fill: rgba(255, 205, 90, 0.18); }
+.dot { fill: rgba(255, 255, 255, 0.5); }
+.plan { fill: none; stroke: rgb(255, 205, 90); stroke-width: 2; stroke-dasharray: 4 3; }
+
+.bar0 { opacity: 0.9; }
+.barHotRec { stroke: rgb(255, 255, 255); stroke-width: 1.5; }
+.storyRow { display: flex; flex-direction: row; font-size: 11rem; color: rgba(255, 255, 255, 0.85); padding: 1rem 0; }
+.storyCell { width: 90rem; }
+.storyWide { width: 220rem; }
+.story { display: flex; flex-direction: column; margin-top: 6rem; padding: 6rem 8rem; background-color: rgba(255, 255, 255, 0.04); }
+.storyTitle { font-size: 13rem; color: rgb(255, 205, 90); margin-bottom: 4rem; }
+
+.trip { fill: none; stroke-width: 2.5; }
+.tripDim { fill: none; stroke-width: 1.5; stroke-dasharray: 4 4; opacity: 0.5; }
+.tripHot { fill: none; stroke-width: 4; }
+.even { fill: rgb(130, 215, 130); font-size: 11rem; }
+.uneven { fill: rgb(240, 180, 70); font-size: 11rem; }
+.bad { fill: rgb(240, 110, 95); font-size: 11rem; }
+
+.legendSw { width: 10rem; height: 10rem; margin-right: 3rem; }
+.legendItem { display: flex; flex-direction: row; align-items: center; font-size: 11rem; color: rgba(255, 255, 255, 0.75); margin-right: 10rem; }
+
+.tipAnchor { position: absolute; width: 1px; height: 1px; pointer-events: none; }
+.tip { display: flex; flex-direction: column; color: rgb(255, 255, 255); }
+.tipTitle { font-size: 14rem; margin-bottom: 2rem; }
+.tipLine { font-size: 12rem; opacity: 0.85; }
+.tipHint { font-size: 11rem; margin-top: 4rem; color: rgb(255, 205, 90); }
+
+// --- Traffic's view style: a dense dark panel, small labels, thin bars, legend along the bottom ---
+
+.panel {
+    position: relative; display: flex; flex-direction: column; width: 100%; margin-bottom: 10rem; padding: 6rem 8rem;
+    // No box of its own: it sits straight on the panel, like the schedule timeline.
+    background-color: rgba(0, 0, 0, 0);
+    border-top-left-radius: 6rem; border-top-right-radius: 6rem; border-bottom-left-radius: 6rem; border-bottom-right-radius: 6rem;
+}
+.pHint { font-size: 11rem; color: rgba(255, 255, 255, 0.55); }
+.pHintSvg { fill: rgba(255, 255, 255, 0.45); font-size: 11rem; }
+.pRowLabel { fill: rgba(255, 255, 255, 0.88); font-size: 11rem; }
+.pBoxTitle { fill: rgb(255, 255, 255); font-size: 11rem; }
+.pBoxSub { fill: rgba(255, 255, 255, 0.5); font-size: 9rem; }
+.pColHead { fill: rgba(255, 255, 255, 0.6); font-size: 9rem; }
+.pColSub { fill: rgba(255, 255, 255, 0.4); font-size: 9rem; }
+.pNum { fill: rgba(255, 255, 255, 0.85); font-size: 11rem; }
+.pNumBad { fill: rgb(240, 110, 90); font-size: 11rem; }
+.pAxis { fill: rgba(255, 255, 255, 0.5); font-size: 9rem; }
+.pNowText { fill: rgb(170, 235, 140); font-size: 9rem; }
+.pLegend { fill: rgba(255, 255, 255, 0.65); font-size: 10rem; }
+.pTag { fill: rgb(240, 195, 70); font-size: 9rem; }
+
+// Crossings flash in Traffic; our late tolerance does.
+.flash {
+    animation-name: tpFlash;
+    animation-duration: 0.9s;
+    animation-iteration-count: infinite;
+    animation-timing-function: steps(2);
+}
+@keyframes tpFlash {
+    0% { opacity: 1; }
+    100% { opacity: 0.25; }
+}
+
+// --- Band cards, as Traffic's stage cards ---------------------------------------------------------
+
+.stage {
+    display: flex; flex-direction: column; width: 214rem; min-height: 168rem; margin-right: 8rem; margin-bottom: 8rem;
+    background-color: rgba(30, 40, 46, 0.85);
+    border-top-width: 1px; border-right-width: 1px; border-bottom-width: 1px; border-left-width: 1px;
+    border-top-style: solid; border-right-style: solid; border-bottom-style: solid; border-left-style: solid;
+    border-top-color: rgba(255, 255, 255, 0.14); border-right-color: rgba(255, 255, 255, 0.14); border-bottom-color: rgba(255, 255, 255, 0.14); border-left-color: rgba(255, 255, 255, 0.14);
+    border-top-left-radius: 4rem; border-top-right-radius: 4rem; border-bottom-left-radius: 4rem; border-bottom-right-radius: 4rem;
+    color: rgb(255, 255, 255);
+}
+.stage:hover { background-color: rgba(40, 52, 60, 0.9); }
+.stageSel { border-top-color: rgb(150, 225, 95); border-right-color: rgb(150, 225, 95); border-bottom-color: rgb(150, 225, 95); border-left-color: rgb(150, 225, 95); }
+.stageLive { background-color: rgba(36, 52, 40, 0.9); }
+.stageHead { display: flex; flex-direction: row; align-items: center; padding: 6rem 8rem; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: rgba(255, 255, 255, 0.1); }
+.stageId { font-size: 13rem; margin-right: 6rem; }
+.stageMode { font-size: 9rem; letter-spacing: 0.5rem; color: rgba(255, 255, 255, 0.7); padding: 1rem 5rem; background-color: rgba(255, 255, 255, 0.1); border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem; }
+.stageTime { font-size: 10rem; color: rgba(255, 255, 255, 0.5); }
+.stageChips { display: flex; flex-direction: row; flex-wrap: wrap; padding: 6rem 8rem; min-height: 52rem; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: rgba(255, 255, 255, 0.1); }
+.chipMain, .chip {
+    display: flex; flex-direction: row; align-items: center; font-size: 11rem; padding: 2rem 6rem; margin-right: 4rem; margin-bottom: 4rem;
+    border-top-left-radius: 2rem; border-top-right-radius: 2rem; border-bottom-left-radius: 2rem; border-bottom-right-radius: 2rem;
+}
+.chipMain { background-color: rgba(110, 170, 80, 0.55); }
+.chip {
+    border-top-width: 1px; border-right-width: 1px; border-bottom-width: 1px; border-left-width: 1px;
+    border-top-style: solid; border-right-style: solid; border-bottom-style: solid; border-left-style: solid;
+    border-top-color: rgb(175, 135, 240); border-right-color: rgb(175, 135, 240); border-bottom-color: rgb(175, 135, 240); border-left-color: rgb(175, 135, 240);
+}
+.chipDot { width: 6rem; height: 6rem; margin-left: 5rem; background-color: rgb(175, 135, 240); border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem; }
+.stageNums { display: flex; flex-direction: row; padding: 5rem 8rem; border-bottom-width: 1px; border-bottom-style: solid; border-bottom-color: rgba(255, 255, 255, 0.1); }
+.stageNum { display: flex; flex-direction: column; align-items: center; flex: 1 1 0; }
+.stageNumHead { font-size: 9rem; letter-spacing: 0.5rem; color: rgba(255, 255, 255, 0.55); }
+.stageNumVal { font-size: 16rem; }
+.stageNumBad { font-size: 16rem; color: rgb(240, 110, 90); }
+.stageFoot { display: flex; flex-direction: column; padding: 5rem 0 0 0; }
+.stageLiveText { font-size: 11rem; padding: 0 8rem 4rem 8rem; }
+.stageCalled { font-size: 11rem; color: rgb(175, 135, 240); padding: 0 8rem; }

@@ -64,6 +64,7 @@ namespace TransitPlanner.Systems {
         private PrefabSystem m_Prefabs;
         private ToolSystem   m_Tools;
         private EntityQuery  m_ActiveStatusModes;
+        private EntityQuery  m_ActiveHeatmaps;
 
         public InfoviewPrefab Infoview { get; private set; }
         public bool Active => Infoview != null && m_Tools.activeInfoview == Infoview;
@@ -73,6 +74,7 @@ namespace TransitPlanner.Systems {
             m_Prefabs = World.GetOrCreateSystemManaged<PrefabSystem>();
             m_Tools   = World.GetOrCreateSystemManaged<ToolSystem>();
             m_ActiveStatusModes = SystemAPI.QueryBuilder().WithAll<InfomodeActive, InfoviewBuildingStatusData>().Build();
+            m_ActiveHeatmaps    = SystemAPI.QueryBuilder().WithAll<InfomodeActive, InfoviewHeatmapData>().Build();
             Enabled   = false; // nothing to do per frame; Register() is called once from the mod
         }
 
@@ -90,6 +92,24 @@ namespace TransitPlanner.Systems {
             actives.Dispose();
             return index >= 0;
         }
+
+        /// <summary>Whether one of our heatmap modes is on.</summary>
+        public bool HeatmapActive(HeatmapData type) {
+            if (!Active) return false;
+            var em = EntityManager;
+            var actives = m_ActiveHeatmaps.ToEntityArray(Unity.Collections.Allocator.Temp);
+            var on = false;
+            foreach (var e in actives) if (em.GetComponentData<InfoviewHeatmapData>(e).m_Type == type) { on = true; break; }
+            actives.Dispose();
+            return on;
+        }
+
+        /// <summary>
+        /// Whether a Reach mode (heatmap or building colouring) is on: the only time the reach discs
+        /// are drawn and the origin picker may run. With the infoview open but Reach switched off,
+        /// both stayed on before.
+        /// </summary>
+        public bool ReachShown => HeatmapActive(kReach) || ModeActive(kBuildingReach, out _);
 
         protected override void OnUpdate() { }
 

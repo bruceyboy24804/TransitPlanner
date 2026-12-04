@@ -61,11 +61,15 @@ namespace TransitPlanner.Systems {
 
         public void SetHighlight(Entity line) => m_Highlight = line;
 
+        /// <summary>The stop under the Reach picker's cursor, ringed while the picker is active (Null = none).</summary>
+        public void SetPickHover(Entity stop) => m_PickHover = stop;
+        private Entity m_PickHover;
+
         /// <summary>The last reach request (stops, minutes, max), for the reach heatmap; stops null when none.</summary>
         public (Entity[] stops, float[] minutes, float max) ReachData => m_Mode == Mode.Reach ? (m_Stops, m_Values, m_ReachMax) : (null, null, 0f);
 
         protected override void OnUpdate() {
-            var active = m_Force || m_Infoview.Active;
+            var active = m_Force || m_Infoview.Active || m_PickHover != Entity.Null;
             if (!active) return;
             var em     = EntityManager;
             var buffer = m_Overlay.GetBuffer(out var deps);
@@ -79,6 +83,8 @@ namespace TransitPlanner.Systems {
                     break;
                 }
                 case Mode.Reach: {
+                    // Only while a Reach mode shows it (or the Network tab asks): not merely because the infoview is open.
+                    if (!m_Force && !m_Infoview.ReachShown) break;
                     for (var i = 0; i < m_Stops.Length && i < m_Values.Length; i++) {
                         var min = m_Values[i];
                         if (min < 0f || float.IsInfinity(min) || min > m_ReachMax) continue;
@@ -103,6 +109,8 @@ namespace TransitPlanner.Systems {
                     foreach (var ce in em.GetBuffer<CurveElement>(seg.m_Segment, true)) buffer.DrawCurve(color, ce.m_Curve, 8f);
                 }
             }
+            // The Reach picker's hovered stop: a bright ring, so the player sees what a click will pick.
+            if (m_PickHover != Entity.Null) Disc(ref buffer, m_PickHover, 60f, new Color(1f, 1f, 1f, 0.95f), new Color(1f, 1f, 1f, 0.15f));
             m_Overlay.AddBufferWriter(default);
         }
 

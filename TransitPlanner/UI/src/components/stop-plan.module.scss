@@ -1,0 +1,46 @@
+// The stop plan under the schedule timeline. SVG colours are rgb() literals (hsl() is not parsed).
+
+.host {
+    display: flex;
+    flex-direction: column;
+    width: 100%;
+}
+
+.closed { fill: rgba(0, 0, 0, 0.3); }
+.express { fill: rgba(190, 120, 255, 0.1); }
+.hourMajor { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.hourMinor { stroke: rgba(255, 255, 255, 0.05); stroke-width: 1; }
+.rowLine { stroke: rgba(255, 255, 255, 0.06); stroke-width: 1; }
+.hoverRow { fill: rgba(255, 255, 255, 0.04); }
+
+.stop { fill: rgba(255, 255, 255, 0.55); font-size: 11rem; }
+.stopOn { fill: rgb(255, 255, 255); font-size: 11rem; }
+
+.lane { fill: rgba(255, 255, 255, 0.04); }
+.laneOff { fill: rgba(255, 255, 255, 0.015); }
+
+.skip { fill: rgba(190, 120, 255, 0.65); stroke: rgb(190, 120, 255); stroke-width: 1; }
+.wait { fill: rgba(90, 170, 120, 0.65); stroke: rgb(90, 170, 120); stroke-width: 1; }
+.selected { fill: none; stroke: rgb(255, 255, 255); stroke-width: 2; }
+.grip { fill: rgb(235, 235, 235); }
+.blockText { fill: rgb(255, 255, 255); font-size: 9rem; }
+// The selected wait's hold and fill tracks (the sliders they replace, drawn in the row).
+.panel { fill: rgba(90, 170, 120, 0.06); }
+.track { fill: rgba(255, 255, 255, 0.1); }
+.tick { stroke: rgba(255, 255, 255, 0.3); stroke-width: 1; }
+.tickLabel { fill: rgba(255, 255, 255, 0.5); font-size: 9rem; }
+.trackLabel { fill: rgba(255, 255, 255, 0.75); font-size: 11rem; }
+.trackValue { fill: rgb(255, 255, 255); font-size: 11rem; }
+.holdFixed { fill: rgb(90, 170, 120); }
+.holdLoad { fill: rgba(90, 170, 120, 0.4); }
+.fill { fill: rgb(120, 200, 255); }
+.knob { fill: rgb(235, 235, 235); stroke: rgb(40, 40, 40); stroke-width: 1; }
+
+// A stop that is both skipped and waited at: vehicles never stop there while the skip runs.
+.clash { fill: rgb(240, 180, 70); }
+
+// A selected block's times when they do not fit inside it.
+.blockTextOut { fill: rgb(255, 255, 255); font-size: 9rem; }
+
+// The time pinned on the timeline's axis.
+.pinLine { stroke: rgb(255, 255, 255); stroke-width: 2; pointer-events: none; }

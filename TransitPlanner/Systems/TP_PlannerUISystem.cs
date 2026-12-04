@@ -54,6 +54,23 @@ namespace TransitPlanner.Systems {
         private ValueBindingHelper<Entity> m_Selected;
 
         /// <inheritdoc/>
+        /// <summary>
+        /// A stop's name as the player sees it: its own custom name, else the custom name of the
+        /// station it belongs to, else the game's. Vanilla's <c>NameSystem.GetName</c> names a
+        /// station's stop (a Marker) after the top building's prefab and never looks at a name the
+        /// player gave that building, so a renamed station kept its stock name in every list here.
+        /// </summary>
+        internal NameSystem.Name StopName(Entity stop) {
+            var em = EntityManager;
+            if (stop == Entity.Null || !em.Exists(stop)) return default;
+            if (m_Names.TryGetCustomName(stop, out var own)) return NameSystem.Name.CustomName(own);
+            var e = stop;
+            for (var k = 0; k < 8 && em.HasComponent<Owner>(e); k++) {
+                e = em.GetComponentData<Owner>(e).m_Owner;
+                if (m_Names.TryGetCustomName(e, out var custom)) return NameSystem.Name.CustomName(custom);
+            }
+            return m_Names.GetName(stop);
+        }
         protected override void OnCreate() {
             base.OnCreate();
             m_Names        = World.GetOrCreateSystemManaged<NameSystem>();
@@ -75,13 +92,26 @@ namespace TransitPlanner.Systems {
             m_Visible  = CreateGenericBinding("visible", false, null);
             m_Selected = CreateGenericBinding("selected", Entity.Null, null);
 
-            CreateBinding("timeOfDay", () => (int)(math.frac(m_Time.normalizedTime) * TimeSystem.kTicksPerDay));
+            // Snapped to 64 frames (~1 simulation second): the planner, timetable and freight panels
+            // subscribe at the top, so a value that changed every frame re-rendered all of them every frame.
+            CreateBinding("timeOfDay", () => (int)(math.frac(m_Time.normalizedTime) * TimeSystem.kTicksPerDay) & ~63);
+            // Simulation frames per clock unit (1 in vanilla; > 1 under a slower-time mod, see DayClock):
+            // the UI needs it to show simulation seconds (headways, leg times) as clock minutes.
+            CreateBinding("dayScale", () => DayClock.Scale);
             CreateBinding("lines", ReadLines);
             CreateBinding("schedule", ReadSchedule);
             CreateBinding("stats", ReadStats);
             CreateBinding("lineMap", ReadLineMap);
 
             CreateTrigger<ScheduleDto>("setSchedule", WriteSchedule);
+            CreateTrigger<Entity, int>("setLinePriority", (line, priority) => {
+                if (!IsLine(line)) return;
+                if (priority <= 0) EntityManager.RemoveComponent<TP_LinePriority>(line);
+                else {
+                    EntityManager.AddComponent<TP_LinePriority>(line);
+                    EntityManager.SetComponentData(line, new TP_LinePriority { m_Priority = priority });
+                }
+            });
 
             // Rules travel as JSON both ways: the UI edits the whole set and hands it back.
             CreateBinding("rules", () => m_Rules.RulesJson);
@@ -89,9 +119,12 @@ namespace TransitPlanner.Systems {
                 var setting = (Setting)Mod.Instance.Settings;
                 setting.RulesJson = json ?? "";
                 setting.ApplyAndSave();
-                m_Log.Debug($"setRules: {json?.Length ?? 0} chars");
             });
             CreateTrigger("applyRules", () => m_Rules.RequestApplyAll());
+            // How every enabled rule did on its last tick, for the node graph's live wires.
+            CreateBinding("rulesLive", () => m_Rules.Live);
+            // Every graph node's live output (true count / value range / the selected line's value).
+            CreateBinding("rulesNodeLive", () => m_Rules.NodeLive);
 
             // The player's own presets: JSON both ways, like the rules, kept in the settings file.
             CreateBinding("presets", () => ((Setting)Mod.Instance.Settings).PresetsJson ?? "");
@@ -99,7 +132,6 @@ namespace TransitPlanner.Systems {
                 var setting = (Setting)Mod.Instance.Settings;
                 setting.PresetsJson = json ?? "";
                 setting.ApplyAndSave();
-                m_Log.Debug($"setPresets: {json?.Length ?? 0} chars");
             });
             CreateVariantBindings();
             CreateTimetableBindings();
@@ -113,6 +145,11 @@ namespace TransitPlanner.Systems {
             CreateGroundBindings();
             CreateTerrainBindings();
             CreateInfoviewStatsBindings();
+            CreateDepartureBindings();
+            CreateRecorderBindings();
+            CreateLineOverlayBindings();
+            CreateRuleFileBindings();
+            CreateStationBindings();
             CreateTrigger("selectFromPanel", () => {
                 var line = ResolveLine(m_SelectedInfo.selectedEntity, m_Selected.Value);
                 if (line != Entity.Null) m_Selected.Value = line;
@@ -121,14 +158,54 @@ namespace TransitPlanner.Systems {
 
         /// <inheritdoc/>
         protected override void OnUpdate() {
+            // Express bands change the route itself, so they are kept up whether or not anyone looks.
+            ApplyExpressBands();
+            if (!m_Visible.Value) {
+                // The two-way bindings only reach the UI through ForceUpdate (base.OnUpdate); without
+                // this the close button's `false` never came back and the panel stayed open, starved.
+                m_Visible.ForceUpdate();
+                m_Selected.ForceUpdate();
+                // Panel closed: no binding reads at all, except what our infoview shows without it
+                // (its legend figures and click-to-reach, inside FollowWorldSelection).
+                if (World.GetOrCreateSystemManaged<TP_InfoviewSystem>().Active) {
+                    FollowWorldSelection();
+                    m_IvStatsBinding.Update();
+                    // The legend's Transit lines group lives in the infoview too.
+                    m_LineOverlayBinding.Update();
+                    m_PickingBinding.Update();
+                }
+                return;
+            }
             base.OnUpdate();
             FollowWorldSelection();
-            ApplyExpressBands();
+            // The rules graph shows the selected line's values on its wires.
+            m_Rules.FocusLine = m_Selected.Value;
+            (m_DepartureLog ??= World.GetOrCreateSystemManaged<TP_DepartureLogSystem>()).FocusLine = m_Selected.Value;
         }
 
         #region Reads
 
+        // The getters below run every UI frame. Naming every line (NameSystem.GetName) each frame
+        // showed up as ~100 ms/frame in a player's profile, and a new array each frame is also
+        // re-serialised to the UI each frame, so both are cached: returning the same instance
+        // makes the binding skip the send. Slower still while the panel is closed.
+        private LineRow[]  m_LinesCache;
+        private int        m_LinesFrame = -1;
+        private const int  kLinesEveryFrames = 30;
+        private const int  kLinesHiddenEveryFrames = 240;
+        private LineStats  m_StatsCache;
+        private int        m_StatsFrame = -1;
+        private const int  kStatsEveryFrames = 15;
+
         private LineRow[] ReadLines() {
+            var frame = UnityEngine.Time.frameCount;
+            var every = m_Visible.Value ? kLinesEveryFrames : kLinesHiddenEveryFrames;
+            if (m_LinesCache != null && frame - m_LinesFrame < every) return m_LinesCache;
+            m_LinesFrame = frame;
+            return m_LinesCache = ReadLinesNow();
+        }
+
+        private LineRow[] ReadLinesNow() {
             var em       = EntityManager;
             var entities = m_LineQuery.ToEntityArray(Allocator.Temp);
             var rows     = new List<LineRow>(entities.Length);
@@ -181,17 +258,29 @@ namespace TransitPlanner.Systems {
             var waypoints = em.GetBuffer<RouteWaypoint>(line, true);
             if (tt.m_StopIndex >= 0 && tt.m_StopIndex < waypoints.Length) {
                 var wp = waypoints[tt.m_StopIndex].m_Waypoint;
-                if (em.HasComponent<Connected>(wp)) row.ttAnchor = m_Names.GetName(em.GetComponentData<Connected>(wp).m_Connected);
+                if (em.HasComponent<Connected>(wp)) row.ttAnchor = StopName(em.GetComponentData<Connected>(wp).m_Connected);
             }
             if (em.HasBuffer<TP_Punctuality>(line)) {
                 TimetableMath.Summarise(em.GetBuffer<TP_Punctuality>(line, true), out row.ttOnTime, out row.ttLate, out _);
             }
         }
 
-        private ScheduleDto ReadSchedule() => ReadScheduleOf(m_Selected.Value);
+        // A new DTO every frame was pushed to the UI every frame (reference equality); cached like ReadLines.
+        private ScheduleDto m_ScheduleCache;
+        private int         m_ScheduleFrame = -1;
+        private const int   kScheduleEveryFrames = 15;
+
+        private ScheduleDto ReadSchedule() {
+            var frame = UnityEngine.Time.frameCount;
+            var line  = m_Selected.Value;
+            if (m_ScheduleCache != null && m_ScheduleCache.entity == line
+                && (!m_Visible.Value || frame - m_ScheduleFrame < kScheduleEveryFrames)) return m_ScheduleCache;
+            m_ScheduleFrame = frame;
+            return m_ScheduleCache = ReadScheduleOf(line);
+        }
 
         /// <summary>A line's whole schedule as the UI edits it (the planner's line, or a Schedule board row).</summary>
-        private ScheduleDto ReadScheduleOf(Entity line) {
+        internal ScheduleDto ReadScheduleOf(Entity line) {
             var em   = EntityManager;
             var dto  = new ScheduleDto { entity = line };
             if (!IsLine(line) || !em.HasComponent<TP_LineSchedule>(line) || !em.HasBuffer<TP_ScheduleBand>(line)) {
@@ -204,6 +293,13 @@ namespace TransitPlanner.Systems {
             dto.enabled            = schedule.Enabled;
             dto.overrideUnbunching = (schedule.m_Flags & LineScheduleFlags.OverrideUnbunching) != 0;
             dto.unbunching         = schedule.m_UnbunchingFactor;
+            dto.realLoop           = schedule.m_RealLoop;
+            // The estimate Auto uses, sent always so the editor can show it before switching.
+            dto.realLoopAuto       = LineMath.EffectiveRealLoop(em, line, BandMath.kRealLoopAuto);
+            // The UI stretches its printed timetable by gameLoop ÷ realLoop, live as the slider moves.
+            var linePrefab = em.GetComponentData<PrefabRef>(line).m_Prefab;
+            if (em.HasComponent<TransportLineData>(linePrefab))
+                dto.gameLoop = StableDuration(line, em.GetComponentData<TransportLineData>(linePrefab)) / BandMath.kSecondsPerClockMinute;
             if (em.HasBuffer<TP_ClosedPeriod>(line) && em.GetBuffer<TP_ClosedPeriod>(line, true).Length > 0) {
                 var closed = em.GetBuffer<TP_ClosedPeriod>(line, true);
                 dto.closed = new ClosedDto[closed.Length];
@@ -237,7 +333,7 @@ namespace TransitPlanner.Systems {
             if (em.HasBuffer<TP_TimingPoint>(line)) {
                 var points = em.GetBuffer<TP_TimingPoint>(line, true);
                 dto.timingPoints = new TimingPointDto[points.Length];
-                for (var i = 0; i < points.Length; i++) dto.timingPoints[i] = new TimingPointDto { waypoint = points[i].m_Waypoint, offset = points[i].m_Offset };
+                for (var i = 0; i < points.Length; i++) dto.timingPoints[i] = new TimingPointDto { waypoint = points[i].m_Waypoint, offset = points[i].m_Offset, start = points[i].m_Start, end = points[i].m_End };
             }
             dto.autoFleet          = schedule.m_AutoFleet;
             if (em.HasComponent<TP_BoardLink>(line)) {
@@ -253,7 +349,7 @@ namespace TransitPlanner.Systems {
             if (em.HasBuffer<TP_LoadWait>(line)) {
                 var waits = em.GetBuffer<TP_LoadWait>(line, true);
                 dto.loadWaits = new LoadWaitDto[waits.Length];
-                for (var i = 0; i < waits.Length; i++) dto.loadWaits[i] = new LoadWaitDto { waypoint = waits[i].m_Waypoint, minLoad = waits[i].m_MinLoad, maxWait = waits[i].m_MaxWait, minWait = waits[i].m_MinWait };
+                for (var i = 0; i < waits.Length; i++) dto.loadWaits[i] = new LoadWaitDto { waypoint = waits[i].m_Waypoint, minLoad = waits[i].m_MinLoad, maxWait = waits[i].m_MaxWait, minWait = waits[i].m_MinWait, minGap = waits[i].m_MinGap, alpha = waits[i].m_Alpha, slack = waits[i].m_Slack, start = waits[i].m_Start, end = waits[i].m_End, keepTime = waits[i].m_KeepTime };
             }
             if (em.HasBuffer<TP_SkipStop>(line)) {
                 var skips = em.GetBuffer<TP_SkipStop>(line, true);
@@ -284,6 +380,14 @@ namespace TransitPlanner.Systems {
         }
 
         private LineStats ReadStats() {
+            var frame = UnityEngine.Time.frameCount;
+            if (m_StatsCache != null && m_StatsCache.entity == m_Selected.Value
+                && (!m_Visible.Value || frame - m_StatsFrame < kStatsEveryFrames)) return m_StatsCache;
+            m_StatsFrame = frame;
+            return m_StatsCache = ReadStatsNow();
+        }
+
+        private LineStats ReadStatsNow() {
             var em    = EntityManager;
             var line  = m_Selected.Value;
             var stats = new LineStats { entity = line };
@@ -328,7 +432,7 @@ namespace TransitPlanner.Systems {
                 stops.Add(new StopStat {
                     stop        = stop,
                     waypoint    = i,
-                    name        = m_Names.GetName(stop),
+                    name        = StopName(stop),
                     waiting     = waiting.m_Count,
                     averageWait = waiting.m_AverageWaitingTime,
                     skippable   = canSkip && SkipStops.StopCanBeSkipped(em, wp),
@@ -373,7 +477,8 @@ namespace TransitPlanner.Systems {
 
         #region Writes
 
-        private void WriteSchedule(ScheduleDto dto) {
+        internal void WriteSchedule(ScheduleDto dto) {
+            m_ScheduleCache = null; // the editor must see its own write on the next read, not 15 frames late
             var em   = EntityManager;
             var line = dto.entity;
             if (!IsLine(line)) {
@@ -412,6 +517,7 @@ namespace TransitPlanner.Systems {
             schedule.m_ServiceEnd   = 0;
             if (dto.overrideUnbunching) schedule.m_Flags |= LineScheduleFlags.OverrideUnbunching;
             schedule.m_UnbunchingFactor = dto.unbunching;
+            schedule.m_RealLoop         = dto.realLoop < 0f ? BandMath.kRealLoopAuto : dto.realLoop;
             em.SetComponentData(line, schedule);
 
             // Distance fares live in their own component so the boarding patch can look them up
@@ -477,7 +583,6 @@ namespace TransitPlanner.Systems {
                 }
             }
 
-            m_Log.Debug($"setSchedule for {line}: enabled={dto.enabled}, {bands.Length} band(s)");
         }
 
         private static bool HasCustomFare(DynamicBuffer<TP_ScheduleBand> bands) {
@@ -502,7 +607,7 @@ namespace TransitPlanner.Systems {
         /// with the route modifiers applied, against the stable loop duration - NOT from
         /// <c>m_VehicleInterval</c>, which is the resulting spacing (loop / fleet).
         /// </summary>
-        private int TargetFleet(Entity line, TransportLineData lineData) {
+        internal int TargetFleet(Entity line, TransportLineData lineData) {
             var em       = EntityManager;
             var interval = lineData.m_DefaultVehicleInterval;
             if (em.HasBuffer<RouteModifier>(line)) {

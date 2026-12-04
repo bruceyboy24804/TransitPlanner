@@ -66,11 +66,11 @@ namespace TransitPlanner.Systems {
                 ecb.AddBuffer<TP_BaselineModel>(entity);
                 AddHistory(ecb, entity);
             }
-            if (entities.Length > 0) m_Log.Debug($"Attached schedule to {entities.Length} line(s)");
+            if (entities.Length > 0) m_Log.Info($"Attached schedule to {entities.Length} line(s)");
 
             var histories = m_MissingHistoryQuery.ToEntityArray(Allocator.Temp);
             foreach (var entity in histories) AddHistory(ecb, entity);
-            if (histories.Length > 0) m_Log.Debug($"Added load history to {histories.Length} line(s)");
+            if (histories.Length > 0) m_Log.Info($"Added load history to {histories.Length} line(s)");
             histories.Dispose();
             entities.Dispose();
 
@@ -79,7 +79,7 @@ namespace TransitPlanner.Systems {
                 ecb.AddBuffer<TP_BandModel>(entity);
                 ecb.AddBuffer<TP_BaselineModel>(entity);
             }
-            if (upgrades.Length > 0) m_Log.Debug($"Added per-band model buffers to {upgrades.Length} line(s)");
+            if (upgrades.Length > 0) m_Log.Info($"Added per-band model buffers to {upgrades.Length} line(s)");
             upgrades.Dispose();
         }
 

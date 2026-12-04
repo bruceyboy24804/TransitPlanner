@@ -1,10 +1,16 @@
 import type { Entity } from "cs2/bindings";
+import { useLocalization } from "cs2/l10n";
 import { Scrollable } from "cs2/ui";
 import classNames from "classnames";
 import { ModelInfo, sameEntity } from "../types";
 import { vanilla } from "../vanilla";
-import { useModelName } from "./fleet-panel";
 import styles from "./model-dropdown.module.scss";
+
+/** A vehicle prefab's display name: `Assets.NAME[<prefab id>]` (NameSystem renders it empty), the id as fallback. */
+export const useModelName = (): ((m: ModelInfo) => string) => {
+    const { translate } = useLocalization();
+    return (m: ModelInfo) => translate(`Assets.NAME[${m.id}]`, m.id) ?? m.id;
+};
 
 // The vehicle picker as a dropdown, BetterTransitSelector's recipe: the game's Dropdown +
 // DropdownToggle on the game-dropdown theme, a menu body that paints its own plate (vanilla's
@@ -23,6 +29,41 @@ export interface ModelDropdownProps {
 }
 
 const has = (list: Entity[], e: Entity) => list.some((x) => sameEntity(x, e));
+
+export interface PickItem { id: number; name: string; on: boolean; disabled?: boolean; tip?: string }
+
+/** The same dropdown for a plain list of names, several of which can be ticked. */
+export const PickDropdown = ({ label, summary, items, onToggle }: { readonly label: string; readonly summary: string; readonly items: readonly PickItem[]; readonly onToggle: (id: number) => void }): JSX.Element => {
+    const { Dropdown, DropdownToggle, Checkbox } = vanilla;
+    const menu = (
+        <div className={styles.menuBody}>
+            <Scrollable vertical className={styles.listScroll}>
+                {items.map((q) => (
+                    // The press bubbles from the checkbox to the row, so only the row acts on it.
+                    <div key={q.id} className={classNames(styles.row, q.on && styles.rowOn)} style={q.disabled ? { opacity: 0.45 } : undefined} onClick={() => { if (!q.disabled) onToggle(q.id); }}>
+                        <Checkbox checked={q.on} onChange={() => undefined} />
+                        <div className={styles.text}>
+                            <div className={styles.name}>{q.name}</div>
+                            {q.tip && <div className={styles.meta}>{q.tip}</div>}
+                        </div>
+                    </div>
+                ))}
+            </Scrollable>
+        </div>
+    );
+    return (
+        <div className={styles.host}>
+            <Dropdown theme={{ ...vanilla.gameDropdown, dropdownMenu: classNames(vanilla.gameDropdown.dropdownMenu, styles.menuTransparent) }} content={menu}>
+                <DropdownToggle showHint>
+                    <div className={styles.toggle}>
+                        <div className={styles.label}>{label}</div>
+                        <div className={styles.summary}>{summary}</div>
+                    </div>
+                </DropdownToggle>
+            </Dropdown>
+        </div>
+    );
+};
 
 export const ModelDropdown = ({ label, models, selected, onToggle, emptyText = "Any", cargo = false }: ModelDropdownProps) => {
     const { Dropdown, DropdownToggle, Checkbox } = vanilla;

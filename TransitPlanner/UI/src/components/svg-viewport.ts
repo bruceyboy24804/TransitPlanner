@@ -1,4 +1,4 @@
-import { MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { MutableRefObject, useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { shallowEqual, useRem } from "cs2/utils";
 import { SVGBounds, SVGContextValue, SVGPoint, SVGViewport, vanilla } from "../vanilla";
 
@@ -44,17 +44,29 @@ const useZoomBounds = (ref: MutableRefObject<SVGSVGElement | null>, bounds: SVGB
     //    rejected outright, stranding the view at 118% with no way home.
     //  - rejecting a step that leaves the range means the range's own end is unreachable; clamping
     //    to it means a few notches out always land exactly on it (100%).
-    const step = useCallback((dx: number, dy: number, ctrl: boolean, shift: boolean) => {
+    // Wheel ticks are added up and applied once a frame: a fast spin sends several per frame, and
+    // each used to redraw the whole chart.
+    const pendingLog = useRef(0);
+    const frame = useRef(0);
+    const applyPending = useCallback(() => {
+        frame.current = 0;
+        const logFactor = pendingLog.current;
+        pendingLog.current = 0;
         setZoom((z) => {
-            if (ctrl) return z;
-            const dir = Math.sign(axis === "y" ? dy : dx || dy);
-            if (dir === 0) return z;
-            const factor = Math.pow(shift ? 2 : 1.25, dir);
+            const factor = Math.exp(logFactor);
             const x = axis !== "y" ? clamp(z.x * factor, range.min, range.max) : z.x;
             const y = axis !== "x" ? clamp(z.y * factor, range.min, range.max) : z.y;
             return x === z.x && y === z.y ? z : { x, y };
         });
     }, [axis, range]);
+    const step = useCallback((dx: number, dy: number, ctrl: boolean, shift: boolean) => {
+        if (ctrl) return;
+        const dir = Math.sign(axis === "y" ? dy : dx || dy);
+        if (dir === 0) return;
+        pendingLog.current += dir * Math.log(shift ? 2 : 1.25);
+        if (!frame.current) frame.current = requestAnimationFrame(applyPending);
+    }, [axis, applyPending]);
+    useEffect(() => () => { if (frame.current) cancelAnimationFrame(frame.current); }, []);
 
     useEffect(() => {
         if (!axis) return;
@@ -76,7 +88,7 @@ const useZoomBounds = (ref: MutableRefObject<SVGSVGElement | null>, bounds: SVGB
         if (shallowEqual(last.current, next, 2)) next = last.current; else last.current = next;
         return next;
     }, [bounds, zoom]);
-    return [zoomed, reset, zoom] as const;
+    return [zoomed, reset, zoom, setZoom] as const;
 };
 
 /** Traffic's `Dt`: middle-mouse pan in px, clamped to the drawn width/height. */
@@ -111,6 +123,45 @@ const usePan = (ref: MutableRefObject<SVGSVGElement | null>, width: number, heig
     return [axis ? pan : PAN_NONE, reset, setPan] as const;
 };
 
+const LAYOUT_TRANSITIONS = ["top", "right", "bottom", "left", "width", "height", "size", "weight"];
+/**
+ * Traffic's `useLayoutRect`. The game's useElementRect waits two animation frames before it measures,
+ * and the kit's viewBox holds the old size until then, so every resize drew the chart stretched for a
+ * few frames. Measuring in a layout effect and on a ResizeObserver settles it before anything shows.
+ */
+const useLayoutRect = (ref: MutableRefObject<SVGSVGElement | null>): DOMRect | null => {
+    const [element, setElement] = useState<SVGSVGElement | null>(null);
+    useLayoutEffect(() => { if (ref.current !== element) setElement(ref.current); });
+    const [rect, setRect] = useState<DOMRect | null>(null);
+    const last = useRef<DOMRect | null>(null);
+    const measure = useCallback(() => {
+        const next = element?.getBoundingClientRect() ?? null;
+        const old = last.current;
+        if (old === next || (old && next && old.left === next.left && old.top === next.top && old.width === next.width && old.height === next.height)) return;
+        last.current = next;
+        setRect(next);
+    }, [element]);
+    useLayoutEffect(measure);
+    useEffect(() => {
+        if (!element) return undefined;
+        const onTransitionEnd = (e: Event) => {
+            if (!(e.target instanceof HTMLElement)) return;
+            const moved = window.getComputedStyle(e.target).transitionProperty;
+            if (LAYOUT_TRANSITIONS.some((name) => moved.includes(name))) measure();
+        };
+        window.addEventListener("resize", measure);
+        document.addEventListener("transitionend", onTransitionEnd);
+        const observer = new ResizeObserver(measure);
+        observer.observe(element);
+        return () => {
+            window.removeEventListener("resize", measure);
+            document.removeEventListener("transitionend", onTransitionEnd);
+            observer.disconnect();
+        };
+    }, [element, measure]);
+    return rect;
+};
+
 /** Lets a conversion be called as f(x, y) or f({x, y}), like the kit's createPointConversion. */
 const both = (f: (p: SVGPoint) => SVGPoint) =>
     ((a: number | SVGPoint, b?: number) => (typeof a === "number" ? f({ x: a, y: b as number }) : f(a))) as SVGViewport["posFromPoint"];
@@ -119,15 +170,24 @@ export const useTimelineViewport = (
     ref: MutableRefObject<SVGSVGElement | null>,
     { bounds: baseBounds, padding = 0, inverted = false, zoomable, panable, zoomRange = { min: 0.5, max: 3 } }: ViewportOptions,
 ) => {
-    const [viewport, setViewport] = useState<SVGViewport | undefined>();
-    const rect = vanilla.useElementRect(ref);
+    const rect = useLayoutRect(ref);
     const remScale = useRem();
-    const [zoomed, resetZoom, zoom] = useZoomBounds(ref, baseBounds, zoomable, zoomRange);
+    const [zoomed, resetZoom, zoom, setZoom] = useZoomBounds(ref, baseBounds, zoomable, zoomRange);
     const [pan, resetPan, setPan] = usePan(ref, rect?.width ?? 0, rect?.height ?? 0, panable);
     const resetViewport = useCallback(() => { resetZoom(); resetPan(); }, [resetZoom, resetPan]);
-
+    // The pan is px at the current scale, and zoom scales about the day's middle. Left alone, a zoom
+    // turned the same px into different hours, so the view slid sideways under the slider (and the
+    // wheel). Scaling the pan with the zoom keeps the hours at the centre of the view where they were.
+    const lastZoom = useRef(zoom.x);
     useEffect(() => {
-        if (!rect || !rect.width || !rect.height) return;
+        const before = lastZoom.current;
+        lastZoom.current = zoom.x;
+        if (before !== zoom.x && zoom.x > 0) setPan((p) => (p.x ? { x: (p.x * before) / zoom.x, y: p.y } : p));
+    }, [zoom.x, setPan]);
+
+    // Built during render, as Traffic does: an effect setting state would show one more stale frame.
+    const viewport = useMemo((): SVGViewport | undefined => {
+        if (!rect || !rect.width || !rect.height) return undefined;
         const rem = (v: number) => v * remScale;
         const { width, height } = rect;
         const pad = vanilla.parsePadding(padding, rem, width, height);
@@ -153,7 +213,7 @@ export const useTimelineViewport = (
         const posFromMouse = (e: MouseEvent) => ({ x: e.clientX - offset.x, y: e.clientY - offset.y });
         const pointFromPos = both((p) => ({ x: px(p.x), y: py(p.y) }));
 
-        setViewport({
+        return {
             size: { width, height },
             bounds,
             inverted,
@@ -166,7 +226,7 @@ export const useTimelineViewport = (
             scaleToViewport: both((p) => ({ x: p.x * sx, y: p.y * sy })),
             scaleToPoint: both((p) => ({ x: p.x / sx, y: p.y / sy })),
             resetViewport,
-        });
+        };
     }, [rect?.x, rect?.y, rect?.width, rect?.height, remScale, zoomed, pan, padding, inverted, resetViewport, baseBounds]);
 
     /** Scrolls the zoomed window so its left edge sits at `fraction` (0..1) of the scrollable range. */
@@ -180,7 +240,10 @@ export const useTimelineViewport = (
         setPan((p) => ({ x: (targetMin - zoomed.min.x) * sx, y: p.y }));
     }, [rect, padding, remScale, zoomed, baseBounds, setPan]);
 
-    return [viewport, zoom, resetViewport, scrollTo] as const;
+    /** Sets the x zoom directly (the zoom slider), clamped into the range. */
+    const setZoomX = useCallback((x: number) => setZoom((z) => ({ x: clamp(x, zoomRange.min, zoomRange.max), y: z.y })), [zoomRange, setZoom]);
+
+    return [viewport, zoom, resetViewport, scrollTo, setZoomX] as const;
 };
 
 /** Registers the viewport with the kit's parent context, as Traffic does after building its own. */

@@ -41,6 +41,7 @@ namespace TransitPlanner.Systems {
     public partial class TP_RulesSystem : CommonGameSystemBase {
         private EntityQuery m_LineQuery;
         private EntityQuery m_VehiclePrefabQuery;
+        private EntityQuery m_DepotQuery;
         private PrefabSystem m_Prefabs;
         private NameSystem   m_Names;
         private PoliciesUISystem m_Policies;
@@ -51,7 +52,7 @@ namespace TransitPlanner.Systems {
         private bool      m_ApplyAllOnce;
         private const int kMinSampledHours = 6;
 
-        /// <summary>Every ~1024 frames (about 5½ clock minutes): rules do not need to be quick.</summary>
+        /// <summary>Every ~1024 frames (about 5Â½ clock minutes): rules do not need to be quick.</summary>
         public override int GetUpdateInterval(SystemUpdatePhase phase) => 1024;
 
         protected override void OnCreate() {
@@ -65,6 +66,11 @@ namespace TransitPlanner.Systems {
                                    .WithNone<Temp, Deleted>()
                                    .Build();
             m_VehiclePrefabQuery = GetEntityQuery(TransportVehicleSelectData.GetEntityQueryDesc());
+            // Depots, for the graph's "spare vehicles in depots" measure.
+            m_DepotQuery = SystemAPI.QueryBuilder()
+                                    .WithAll<Game.Buildings.TransportDepot, PrefabRef>()
+                                    .WithNone<Temp, Deleted, Game.Buildings.ServiceUpgrade>()
+                                    .Build();
         }
 
         /// <summary>Runs every enabled rule once on the next tick, auto or not.</summary>
@@ -88,11 +94,34 @@ namespace TransitPlanner.Systems {
 
             var applyAll = m_ApplyAllOnce;
             m_ApplyAllOnce = false;
-            var active = m_Rules.rules.FindAll(r => r.enabled && (r.auto || applyAll));
+            m_Simulation ??= World.GetOrCreateSystemManaged<SimulationSystem>();
+
+            // The node graph, when the UI saved one, is the program (TP_RulesSystem.Graph.cs);
+            // the flat rule list below is the fallback for rule sets from before it.
+            var graph = CurrentGraph(m_Rules.graph);
+            if (graph != null) {
+                var all = m_LineQuery.ToEntityArray(Allocator.Temp);
+                RunGraph(graph, all, setting, applyAll);
+                all.Dispose();
+                return;
+            }
+            // Every enabled rule is evaluated (the node graph shows live counts for all of them);
+            // only the active ones â€” auto, or everything on "apply now" â€” write.
+            var enabled = m_Rules.rules.FindAll(r => r.enabled);
             var em = EntityManager;
             var lines = m_LineQuery.ToEntityArray(Allocator.Temp);
-            var namesToPrefabs = active.Count > 0 ? PrefabsByName() : null;
+            var namesToPrefabs = enabled.Exists(r => r.auto || applyAll) ? PrefabsByName() : null;
             var applied = 0;
+            m_Simulation ??= World.GetOrCreateSystemManaged<SimulationSystem>();
+            var frame = m_Simulation.frameIndex;
+
+            // Live results, rebuilt each tick; the time of the last write survives between ticks.
+            var live = new Dictionary<string, RuleLive>();
+            var changedNow = new Dictionary<string, int>();
+            foreach (var rule in enabled) {
+                var n = Math.Max(1, rule.conditions?.Count ?? 0);
+                live[rule.id] = new RuleLive { id = rule.id, passing = new int[n] };
+            }
 
             foreach (var line in lines) {
                 var schedule = em.GetComponentData<TP_LineSchedule>(line);
@@ -103,33 +132,41 @@ namespace TransitPlanner.Systems {
                 var type = (int)lineData.m_TransportType;
                 var cargo = lineData.m_CargoTransport && !lineData.m_PassengerTransport;
 
-                Summarise(line, out var peak, out var low, out var wait, out var sampled);
-                var fleet = em.HasBuffer<RouteVehicle>(line) ? em.GetBuffer<RouteVehicle>(line, true).Length : 0;
-                var shortOfVehicles = (em.GetComponentData<TransportLine>(line).m_Flags & TransportLineFlags.NotEnoughVehicles) != 0;
+                var facts = new LineFacts { line = line, isNew = isNew && setting.ApplyDefaultsToNewLines };
+                Summarise(line, out facts.peak, out facts.low, out facts.wait, out facts.sampled);
+                facts.fleet = em.HasBuffer<RouteVehicle>(line) ? em.GetBuffer<RouteVehicle>(line, true).Length : 0;
+                facts.shortOfVehicles = (em.GetComponentData<TransportLine>(line).m_Flags & TransportLineFlags.NotEnoughVehicles) != 0;
                 string lineName = null;
 
-                foreach (var rule in active) {
+                foreach (var rule in enabled) {
                     if (rule.type != type || rule.cargo != cargo) continue;
                     if (!string.IsNullOrEmpty(rule.nameContains)) {
                         lineName ??= LineName(line);
                         if (lineName.IndexOf(rule.nameContains, StringComparison.OrdinalIgnoreCase) < 0) continue;
                     }
-                    var fires = (RuleTrigger)rule.trigger switch {
-                        RuleTrigger.NewLine           => isNew && setting.ApplyDefaultsToNewLines,
-                        RuleTrigger.PeakLoadAbove     => sampled >= kMinSampledHours && peak > rule.threshold,
-                        RuleTrigger.LowLoadBelow      => sampled >= kMinSampledHours && low < rule.threshold,
-                        RuleTrigger.MaxWaitAbove      => sampled >= kMinSampledHours && wait > rule.threshold,
-                        RuleTrigger.LateAbove         => Punctuality(line, out _, out var late) >= kMinSampledHours && late > rule.threshold,
-                        RuleTrigger.OnTimeBelow       => Punctuality(line, out var onTime, out _) >= kMinSampledHours && onTime < rule.threshold,
-                        RuleTrigger.NotEnoughVehicles => shortOfVehicles,
-                        RuleTrigger.FleetAbove        => fleet > rule.threshold,
-                        RuleTrigger.FleetBelow        => fleet < rule.threshold,
-                        RuleTrigger.LoadAtHourAbove   => LoadAt(line, rule.hour, out var load) && load > rule.threshold,
-                        RuleTrigger.Always            => true,
-                        _ => false,
-                    };
+                    var lv = live[rule.id];
+                    lv.inScope++;
+                    bool fires;
+                    if (rule.conditions != null && rule.conditions.Count > 0) {
+                        // The graph's gate: ALL or ANY of the wired conditions.
+                        var all = true; var anyPass = false;
+                        for (var c = 0; c < rule.conditions.Count; c++) {
+                            var cond = rule.conditions[c];
+                            var pass = Fires((RuleTrigger)cond.trigger, cond.threshold, cond.hour, facts) != cond.not;
+                            if (pass) { lv.passing[c]++; anyPass = true; } else all = false;
+                        }
+                        fires = rule.any ? anyPass : all;
+                    } else {
+                        fires = Fires((RuleTrigger)rule.trigger, rule.threshold, rule.hour, facts);
+                        if (fires) lv.passing[0]++;
+                    }
                     if (!fires) continue;
-                    if (ApplyRule(line, rule, namesToPrefabs)) applied++;
+                    lv.firing++;
+                    if (!(rule.auto || applyAll)) continue;
+                    if (ApplyRule(line, rule, namesToPrefabs)) {
+                        applied++;
+                        changedNow[rule.id] = (changedNow.TryGetValue(rule.id, out var k) ? k : 0) + 1;
+                    }
                 }
 
                 if (isNew) {
@@ -139,8 +176,50 @@ namespace TransitPlanner.Systems {
                 }
             }
             lines.Dispose();
+
+            foreach (var kv in changedNow) m_LastApplied[kv.Key] = (frame, kv.Value);
+            var list = new List<RuleLive>(live.Count);
+            foreach (var lv in live.Values) {
+                if (m_LastApplied.TryGetValue(lv.id, out var last)) { lv.sinceApplied = (int)Math.Min(int.MaxValue, frame - last.frame); lv.lastApplied = last.lines; }
+                list.Add(lv);
+            }
+            Live = list.ToArray();
+            LiveFrame = frame;
             if (applied > 0) m_Log.Info($"Rules applied to {applied} line(s){(applyAll ? " (apply now)" : "")}");
         }
+
+        /// <summary>How every enabled rule did on its last tick (the node graph's live wires).</summary>
+        public RuleLive[] Live { get; private set; } = Array.Empty<RuleLive>();
+        /// <summary>The simulation frame <see cref="Live"/> was taken at.</summary>
+        public uint LiveFrame { get; private set; }
+
+        private SimulationSystem m_Simulation;
+        /// <summary>Rule id â†’ the frame it last changed a line and how many it changed then.</summary>
+        private readonly Dictionary<string, (uint frame, int lines)> m_LastApplied = new Dictionary<string, (uint, int)>();
+
+        /// <summary>What a rule's conditions are judged on, read once per line per tick.</summary>
+        private struct LineFacts {
+            public Entity line;
+            public bool isNew, shortOfVehicles;
+            public float peak, low, wait;
+            public int sampled, fleet;
+        }
+
+        /// <summary>One trigger judged on one line.</summary>
+        private bool Fires(RuleTrigger trigger, float threshold, int hour, in LineFacts f) => trigger switch {
+            RuleTrigger.NewLine           => f.isNew,
+            RuleTrigger.PeakLoadAbove     => f.sampled >= kMinSampledHours && f.peak > threshold,
+            RuleTrigger.LowLoadBelow      => f.sampled >= kMinSampledHours && f.low < threshold,
+            RuleTrigger.MaxWaitAbove      => f.sampled >= kMinSampledHours && f.wait > threshold,
+            RuleTrigger.LateAbove         => Punctuality(f.line, out _, out var late) >= kMinSampledHours && late > threshold,
+            RuleTrigger.OnTimeBelow       => Punctuality(f.line, out var onTime, out _) >= kMinSampledHours && onTime < threshold,
+            RuleTrigger.NotEnoughVehicles => f.shortOfVehicles,
+            RuleTrigger.FleetAbove        => f.fleet > threshold,
+            RuleTrigger.FleetBelow        => f.fleet < threshold,
+            RuleTrigger.LoadAtHourAbove   => LoadAt(f.line, hour, out var load) && load > threshold,
+            RuleTrigger.Always            => true,
+            _ => false,
+        };
 
         /// <summary>Writes the rule's models and/or bands; true if anything changed.</summary>
         private bool ApplyRule(Entity line, Rule rule, Dictionary<string, Entity> prefabs) {
@@ -359,7 +438,7 @@ namespace TransitPlanner.Systems {
                     var seg = segments[(stops[0] + k - 1) % n].m_Segment;
                     var achieved = em.HasComponent<RouteInfo>(seg) ? em.GetComponentData<RouteInfo>(seg).m_Duration : 0f;
                     var planned  = em.HasComponent<PathInformation>(seg) ? em.GetComponentData<PathInformation>(seg).m_Duration : 0f;
-                    acc += (achieved > 0f ? achieved : planned) * 60f;
+                    acc += DayClock.ToDay((achieved > 0f ? achieved : planned) * 60f); // leg seconds â†’ clock time
                     offsets[(stops[0] + k) % n] = acc * (1f + want.m_Slack);
                 }
                 for (var i = 1; i < stops.Count; i++) points.Add(new TP_TimingPoint { m_Waypoint = stops[i], m_Offset = (uint)offsets[stops[i]] });
@@ -381,7 +460,7 @@ namespace TransitPlanner.Systems {
                 changed = true;
             }
 
-            // Timing points: compared by stop set only — offsets drift with measured leg times,
+            // Timing points: compared by stop set only â€” offsets drift with measured leg times,
             // and rewriting them every tick would flap.
             var buf = em.HasBuffer<TP_TimingPoint>(line) ? em.GetBuffer<TP_TimingPoint>(line) : em.AddBuffer<TP_TimingPoint>(line);
             var same = buf.Length == points.Count;
@@ -395,7 +474,7 @@ namespace TransitPlanner.Systems {
         }
 
         /// <summary>The line's display name: the custom name, or the prefab's name and route number.</summary>
-        private string LineName(Entity line) {
+        internal string LineName(Entity line) {
             if (m_Names.TryGetCustomName(line, out var custom)) return custom;
             var name = m_Names.GetRenderedLabelName(line) ?? "";
             if (EntityManager.HasComponent<RouteNumber>(line)) name += " " + EntityManager.GetComponentData<RouteNumber>(line).m_Number;

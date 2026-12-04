@@ -51,8 +51,8 @@ namespace TransitPlanner.Components {
     /// <see cref="m_WrittenInterval"/> / <see cref="m_WrittenFare"/> for the next comparison.
     /// </remarks>
     public struct TP_LineSchedule : IComponentData, IQueryTypeParameter, ISerializable {
-        // v2: m_AppliedModelBand. v3: service hours. v4: target-load state.
-        private const int kVersion = 4;
+        // v2: m_AppliedModelBand. v3: service hours. v4: target-load state. v5: m_RealLoop.
+        private const int kVersion = 5;
 
         public LineScheduleFlags m_Flags;
 
@@ -89,6 +89,24 @@ namespace TransitPlanner.Components {
         /// <summary>TargetLoad: the simulation frame of the last change, for the once-per-game-hour cool-down.</summary>
         public uint m_AutoFrame;
 
+        /// <summary>
+        /// The real-world loop time in minutes (0 = off, <c>BandMath.kRealLoopAuto</c> = estimated
+        /// from the line's length at a real average speed). When set, band headways are real-world
+        /// minutes and the apply tick stretches them by in-game loop ÷ real loop, so the fleet
+        /// matches the real line (see <c>BandMath.RealScale</c>).
+        /// </summary>
+        public float m_RealLoop;
+
+        /// <summary>
+        /// Runtime, not saved: <c>BandMath.RealScale</c> as the apply tick last computed it, so the
+        /// timetable (which has no loop duration at hand) stretches its grid the same way. 0 until
+        /// the first tick after a load, read as 1 through <see cref="RealScale"/>.
+        /// </summary>
+        public float m_RealScale;
+
+        /// <summary><see cref="m_RealScale"/>, or 1 when unset.</summary>
+        public float RealScale => m_RealLoop != 0f && m_RealScale > 0f ? m_RealScale : 1f;
+
         public bool Enabled => (m_Flags & LineScheduleFlags.Enabled) != 0;
 
         /// <summary>True if the line is in service at <paramref name="frameOfDay"/>: always, unless service hours are set and the frame is outside them.</summary>
@@ -112,6 +130,7 @@ namespace TransitPlanner.Components {
             writer.Write(m_ServiceEnd);
             writer.Write(m_AutoFleet);
             writer.Write(m_AutoFrame);
+            writer.Write(m_RealLoop);
         }
 
         public void Deserialize<TReader>(TReader reader) where TReader : IReader {
@@ -134,6 +153,7 @@ namespace TransitPlanner.Components {
                 reader.Read(out m_AutoFleet);
                 reader.Read(out m_AutoFrame);
             }
+            if (version >= 5) reader.Read(out m_RealLoop);
         }
     }
 }

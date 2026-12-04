@@ -90,7 +90,11 @@ The game treats 06:00–22:00 as day and the rest as night. The timeline shades 
                     s("planner.timeline", "The 24-hour timeline",
 `The schedule editor draws the day from 00:00 to 24:00. Each coloured block is a band: a stretch of the day with its own rule for how often the line runs.
 
+- Drag across empty track to draw a new band there. Double-click a band to split it in two at that point. Right-click a band or a closed block to remove it.
+- Click the time axis under the chart to pin a time: the line stays there, on the stops below too, and it stays while you switch lines, so you can compare them at one moment. Click it again or right-click the axis to clear it.
 - Drag a band's edges to move its start or end, and its body to move it whole. Everything snaps to 5 minutes.
+- Each band is labelled with its headway and the vehicles that means on this loop. The label turns amber when the line cannot deliver it: more vehicles than the depots hold, or a headway past the game's cap.
+- Hover anywhere on the chart to read that moment: the band and what it runs, the measured load and the people waiting.
 - Bands cannot overlap. Time not covered by any band runs as vanilla.
 - The measured history is drawn behind the bands: a load area, the waiting queue, and a red tick on hours that ran over 100 % full. This shows which band is failing.`),
                     s("planner.bands", "Band modes",
@@ -100,7 +104,7 @@ The game treats 06:00–22:00 as day and the rest as night. The timeline shades 
 - **Ramp** The headway eases from one value to another across the band.
 - **Fleet** Exactly N vehicles, however long the loop is.
 - **Budget** A headway, but never more than N vehicles.
-- **Target load** The fleet steps up or down, at most once a game hour, to keep this hour's load within a range.
+- **Target load** The fleet steps up or down, at most once a game hour, to keep this hour's load within a range. The range is drawn on the band as two dashed lines over the measured load: drag them up or down to set it (Crowding cap, Station stock and Cargo waiting work the same way).
 - **Follow demand** The fleet is sized straight from this hour's history.
 - **Crowding cap** Like Target load, but watches the fullest vehicle, not the average.
 - **Target wait** The fleet follows the average wait at the stops (passenger lines).
@@ -113,7 +117,7 @@ Freight lines add Station stock, Cargo waiting and Convoy. See the Freight tab o
 - The game caps the headway at ten times the line's default. Longer values have no further effect.
 - Every headway change makes the game re-plan the routes to each stop. Bands change on the game's line tick, not every frame, so switching bands costs little.`),
                     s("planner.closed", "Service hours and closed periods",
-`Start band, End band and Closed band add grey blocks in which the line does not run. They drag like bands. Inside one, the line is switched off through the game's own Inactive policy, and the vehicles go back to their depot. Bands are clipped so they never run inside a closed block.
+`Closed: Start, Middle and End in the toolbar add grey blocks in which the line does not run. They drag like bands. Inside one, the line is switched off through the game's own Inactive policy, and the vehicles go back to their depot. Bands are clipped so they never run inside a closed block.
 
 A line you switched off yourself stays off. The planner only undoes its own switch-off.`),
                     s("planner.fares", "Fares",
@@ -125,6 +129,18 @@ A line you switched off yourself stays off. The planner only undoes its own swit
 Riders who board a train's trailing cars pay the fare too. In vanilla they ride free.`),
                     s("planner.unbunching", "Unbunching",
 `When vehicles bunch, the game holds the one behind at a stop to space them out. The Unbunching row sets how strong that hold is, from 0 % (never hold) to 300 % of the vanilla hold. Vanilla keeps the game's own value.`),
+                    s("planner.realloop", "Real minutes",
+`The game's clock runs much faster than its vehicles, so a line takes several times longer to go round in game-clock time than it would in real life. Copying a real line's headways then puts far more vehicles on it than the real line runs.
+
+Real minutes lets you enter a real line's timetable as it is. Headways and departure intervals are then entered in real minutes, and the mod converts them to game minutes by in-game loop ÷ real loop. A tram that takes 60 minutes in real life and 210 in game gets a factor of 3.5: a real 10-minute headway runs every 35 game minutes, which gives the same 6 trams as the real line. You never multiply by hand.
+
+- **Auto** The mod estimates the real loop from the line's length at a typical real average speed, stops included: about 16 km/h for buses, 18 for trams, 33 for metro, 50 for trains, 18 for ferries — what real city timetables average out to. A line through a slow city centre runs slower than that, a suburban or express one faster; if you know the real loop time, Set loop is more exact. The row shows the estimate and the factor. Nothing to enter.
+- **Set loop** Enter how long the real line takes to go round, when you know it. More exact than Auto.
+- **Off** Minutes are game minutes.
+
+- **What stretches** Every duration you enter for the line: Headway, Ramp, Frequency, Convoy, Express and Capped headways, Target wait's range, Convoy's longest wait, Wait for load's shortest and longest waits, the timetable's interval and its late tolerance. These sliders say "real min".
+- **What does not** Vehicle counts (Fleet), load percentages, and times of day (band edges, First, set departure times, service hours).
+- **It follows the line** The in-game loop is measured again every few seconds, so the stretch adjusts when the route or traffic changes.`),
                     s("planner.models", "Vehicle models per band",
 `A band can ask for its own vehicle models, for example small buses early in the day and articulated ones at the peak. When the band starts, the line's model list is switched and the game replaces non-matching vehicles as they finish their trips. When no band asks for models, the line's own list comes back.`),
                     s("planner.presets", "Presets",
@@ -136,9 +152,22 @@ Riders who board a train's trailing cars pay the fare too. In vanilla they ride 
 - **Wait until % full** Leave once the vehicle is this full.
 - **Or at most** Leave after this long even if it is not full.
 
-Vehicles behind a held one queue at the stop, so use it at termini and major stations.`),
+The wait is about load, not about time. It counts from the moment the vehicle arrives at the stop, whatever the clock says, and it knows nothing of the timetable. With At least 0, 100% full and Or at most 20, a vehicle leaves as soon as it is full, or after 20 minutes if it never fills. A vehicle that arrives late waits exactly as long as one that arrives early, so it stays late.
+
+On a timetabled line, tick **Leave on time**: the vehicle then also leaves when its timetabled time at the stop comes, however full. An early vehicle loads while it has time; a late one leaves at once and catches up. The time at a stop is the trip's departure from the timetable's stop plus the driving time to here (or the timing point's time, if the stop has one).
+
+Start from a goal instead of the sliders: **Fill up** (80% full, 10 minutes at most), **Wait for connections** (every vehicle waits 3 minutes), **Keep to the timetable** (fill while there is time, leave on time). **Adjust…** shows the sliders. Under them, a line says what the last 10 departures did: how long they waited, how many left full enough, how many hit the limit or left on time, and how full they were. Vehicles rarely get completely full, so a 100% target mostly means waiting the longest time; the panel warns when you set one.
+
+On a passenger line, waits are drawn under the schedule timeline, on the same clock: every stop has a green wait lane. Click it to wait there for two hours around that time, drag the block or its edges to choose when, double-click it for all day, right-click to stop. Select a block and its row opens up with two tracks: Hold, in minutes (the solid part is At least, the bar runs to Or at most; drag either knob), and Fill (drag the knob to the % full at which a vehicle may leave early). Each stop has its own settings and its own times, so a stop can wait only at the evening peak. Freight lines set their waits in the station table.
+
+Vehicles behind a held one queue at the stop, so use it at termini and major stations. The panel names any waiting stop that is not the first stop or the timetable's departure stop, because in the middle of a line the vehicles behind will bunch.`),
                     s("planner.skipstops", "Skip stops (express)",
-`Any passenger line can drive past chosen stops while the stops stay on the line. Tick the stops under Skip stops (express). If the line has Express bands, the stops are skipped while an Express band runs; otherwise choose All day or a time window.
+`Any passenger line can drive past chosen stops while the stops stay on the line. Under the schedule timeline, on the same clock, every stop has a purple skip lane (dimmed for a stop the line cannot skip).
+
+- **Without Express bands** Click a stop's skip lane to skip it for two hours around that time. Drag the block to move it, or its edges to change when it starts and ends. Double-click a block to skip the stop all day (and again to go back to a window). Right-click a block to stop skipping. Each stop has its own window.
+- **By band** The Stops page lists stops against the line's bands (one All day column on a line with no bands). Click a stop's name to go there. Click a Skip or Wait cell to turn it on for that whole band, click again or right-click to clear it. Striped means part of the band, and dashed amber means a skip and a wait overlap, so the wait does nothing.
+- **With Express bands** The bands (shaded) decide when. Click a stop's skip lane to skip it during them, or to stop skipping it.
+- **Skipped and waited at** A stop with both a skip and a wait gets an amber dot: while the skip runs, vehicles do not stop there, so the wait does nothing.
 
 - **Trips** As soon as a skip starts, new trips on this line stop starting or ending at the skipped stops. Passengers use another line or another stop.
 - **Buses at ordinary stops** Buses already drive past a stop nobody asks for; while it is skipped, passengers waiting there stop asking. Riders aboard who want to get off there still stop the bus.
@@ -159,76 +188,64 @@ People who were already waiting at the stop when the skip started may wait a whi
                 title: "Timetables",
                 sections: [
                     s("timetable.basics", "Fixed departures",
-`Normally the game spaces vehicles by headway only. A timetable holds vehicles at one stop, the anchor, until the next departure slot: first departure plus a whole number of intervals.
+`Normally the game spaces vehicles by headway only. A timetable holds vehicles at one stop (the stop it is "timed at") until the next departure time. The editor has two columns. On the left, the settings one step at a time, stepped through with the ‹ › arrows: 1 when vehicles leave (and giving other lines at the stop the same times), 2 what a late vehicle does, 3 whether they keep time at other stops along the route. On the right, always in view: a sentence saying what your settings add up to and the printed timetable, so every change shows at once.
 
-- **Anchor stop** Where departures are fixed. A terminus works best.
-- **First departure** In 5-minute steps.
-- **Interval** Time between departures.
+- **Set times** In step 1, "At set times" lists the departures like a printed timetable: one row per hour with its minutes. Click a minute to remove it. **Add** puts in one time; **From / to / every** with **Fill** adds a run of departures at that interval (times already in the list stay). **Clear all** empties the list. Switching from Regularly to At set times starts from the departures the regular timetable had.
+- **Timed at** The stop where departures are fixed. A terminus works best.
+- **First at** The first departure, in 5-minute steps.
+- **Then every** Time between departures.
 
 The fleet size is still set by the schedule. The timetable only lines departures up with the clock.
 
 ![The Timetable tab: every line's timetable at a glance, the selected line's editor below](timetable-tab.jpg)`),
-                    s("timetable.modes", "Following bands and set times",
-`- **Follow bands** Slots restart at each band's start and use that band's headway, so the fleet the game sizes for the band matches the timetable.
+                    s("timetable.modes", "Departures, late vehicles, stalls",
+`- **Match my schedule** Departures restart at each band's start and use that band's headway, so the fleet the game sizes for the band matches the timetable. Inside a Headway band, First and Every are ignored; they still apply outside Headway bands (Default or Fleet bands, gaps between bands).
 - **Set times** A list of exact departure times instead of an interval.
-- **Leave if late** A vehicle that arrives later than the tolerance leaves at once instead of waiting for the next slot.
-- **Resync** After this many intervals without a departure the timetable starts counting slots again from scratch.`),
+- **A late vehicle: Leaves straight away** A vehicle no more than the set minutes late leaves at once, on the departure it missed; a later one waits for the next departure. **Waits for the next departure** always waits.
+- **Start afresh after** If the line stalls and nothing leaves for this many departures, the next vehicle takes the next departure from now instead of working through the missed ones.`),
                     s("timetable.points", "Timing points",
-`A timing point is a stop where a vehicle may not leave before its planned time: its departure slot plus the time to reach that stop. "All stops" fills every stop from the planned leg times plus a margin. The printed timetable shows stops against the next departures. Click a stop there to switch its timing point on or off.`),
+`Step 3 of the timetable editor draws the line as numbered stops on a track, each with its journey time from the stop before and its rule beside it; click a stop and edit it in the panel on the right. Each stop has one mode. **Normal** stops as usual. **Timed** makes an early vehicle wait for its time (below). **Space out** holds a vehicle until the one before it left at least the set minutes ago, which keeps vehicles apart without a timetable at that stop. **Smart spacing** holds each bus by how close it runs behind the one in front, Daganzo's headway-based holding: it waits max(0, slack + 0.6 × (target gap − actual gap)), never more than one headway, so a close follower waits longer and a late bus behind a gap hardly waits. It suits lines without a timetable; the planned slack (a minute or two) gives it room to work. **Wait** stays at least the set minutes. **Wait for load** waits until the vehicle is that full, ten minutes at most. **Skip** drives past. A stop set from the Planner's stop plan for part of the day shows "Part of the day"; choosing a mode here replaces those entries for that stop. Quick set times every stop at once.
+
+A timing point (a Timed stop) is a stop where a vehicle may not leave before its planned time: its departure slot plus the time to reach that stop. "Hold vehicles: At every stop" fills every stop from the planned leg times plus the extra time per stop. The printed timetable shows stops against the next departures. Click a stop there to switch its timing point on or off.
+
+The trip plan is in the stop list of step 3, from the departure stop round the loop. Each stop shows the leg into it as a bar (faint: planned driving time, solid: measured, orange when much slower than planned) and its minutes after departure. To set a timed stop's time, select it: the editor above the list has a slider and number box, −1 / +1, Planned (drive time plus the extra time per stop) and Drive (no margin). It cannot pass the timed stops either side of it. A time shown red is scheduled faster than vehicles drive the leg, so they will arrive late.`),
                     s("timetable.punctuality", "Punctuality",
-`Every timetabled departure is measured. Two clock minutes late or less counts as on time. The timeline shows lateness per hour, the Fleet tab has a Late column, and rules can react to it (Late above, On time below).`),
-                    s("timetable.pulse", "Pulse at a station",
-`Pulse copies a line's departures to every other line that serves the anchor stop or its station, so they all leave together and passengers can change between them.`),
-                ],
-            },
-        ],
-    },
-    {
-        id: "board",
-        title: "Schedule board",
-        categories: [
-            {
-                id: "board",
-                title: "Schedule tab",
-                sections: [
-                    s("board.basics", "Every line on one axis",
-`The Schedule tab shows every line of the type as a row on a shared 24-hour axis, like a signal-plan editor. Drag bands the same way as in the Planner. Drag a band or a closed block up or down onto another line to move it there, or hold Ctrl as you let go to copy it. A moved band trims the bands it lands on. A moved closed block joins the closed hours already there, and cuts the bands around it. The playhead (drag it, or Live to follow the clock) shows each line's headway and vehicles at that hour. The totals strip compares vehicles needed per hour with what the depots own.
+`Every timetabled departure is measured. Two clock minutes late or less counts as on time. The timeline shows lateness per hour, the Timetable tab's table has On time and Late columns, and rules can react to it (Late above, On time below).
 
-![The Schedule tab: every bus line on one axis, with a draft from the wizard waiting to be applied](schedule-board.jpg)`),
-                    s("board.draft", "Drafts and Apply",
-`Edits on the board are a draft until you press Apply, because every headway change makes the game re-plan routes. Apply immediately writes each edit as you make it instead.`),
-                    s("board.navigate", "Zoom, pan and select",
-`Scroll over the axis to zoom, drag an empty stretch of track to pan, and double-click to fit the whole day. Tick rows to copy a band to them, apply a preset, or switch them on or off together.`),
-                    s("board.templates", "Templates and groups",
-`A template is a preset that lines follow. Editing the template row re-writes every line linked to it. A linked line that has been changed on its own shows ≠ tpl. Click that to bring it back in line. Groups file rows under collapsible headings with vehicles per hour.`),
-                    s("board.plans", "Named plans",
-`A line can keep several complete schedules, for example Weekday and Event. Switching plans stores the live bands under the current plan's name and loads the other one. A new name saves the current bands as that plan.`),
-                    s("board.wizard", "Schedule wizard",
-`The wizard builds schedules for many lines at once: pick lines, a day pattern with its peak hours, service hours and headways, plus options for Target load peaks, fares, unbunching and timetables. It can also shrink the result to what the depots can run. Generate drafts the result on the board for you to review and Apply.
+The same table also reports how the line is used, from its hourly history: Usage (how full it is now), Peak (its busiest hour; hover for the hour), Quiet (its emptiest hour) and Max wait (the longest average wait at one of its stops, passenger lines). Click a heading to sort.`),
+                    s("timetable.pulse", "Other lines here",
+`Give lines the same times copies a line's departures to every other line that serves the anchor stop or its station, so they all leave together and passengers can change between them.`),
+                    s("timetable.vs", "Schedule or timetable?",
+`They answer different questions, and most lines only need the first.
 
-![The schedule wizard](schedule-wizard.jpg)`),
-                    s("board.problems", "Problems strip",
-`Lists the hours where the depots are short, the lines that are short of vehicles, and templates that lines have drifted from. Click an item to jump to it.`),
+- **Schedule** (the bands on the Planner timeline) decides how many vehicles run and how often, hour by hour. It sets the headway, and the game sizes the fleet from it. Vehicles are spaced evenly, but never at set clock times.
+- **Timetable** decides when they leave, by the clock, from one stop (the anchor), and optionally when they pass other stops (timing points). It holds vehicles; it never adds or removes one.
+
+Use both when you want departures at fixed minutes: the schedule puts enough vehicles on the line, the timetable makes them leave on time. Give the timetable an interval a little longer than the headway so a late vehicle has time to recover at the anchor, or use Match my schedule so the two always agree. Check the result on the Dispatch board.`),
+                    s("timetable.workspace", "The line workspace",
+`Select a line on the Timetable tab and its whole timetable work opens under the table, in two views (the schedule's bands are on the Planner tab).
+
+- **Timetable** The timetable editor and studio.
+- **Dispatch** Opens on Board: one stop's departure board, like a station's. Each row is a departure (its timetabled time, or the expected one on a line without a timetable), the stops it calls at next, the vehicle, and its state: On time, Exp hh:mm when late, Due and Boarding as it arrives, Held when you hold it, Not stopping when the stop is skipped. The first row lists every stop it calls at. ‹ › step through the stops, click the stop's name to go there, click a row to follow the vehicle. Destination is the next end of the line (out-and-back lines) or "Circular via" a stop half way round (loops). At the departure stop, a timetabled departure no vehicle will take while a later one is already taken shows Cancelled; Depart now sends the held vehicle with the earliest timetable time first. UK / DB / SBB in the footer switch between three boards: UK shows each departure as its own amber panel with the stops it calls at listed underneath; DB is blue with two lines per departure, white line and delay badges and "via" stops; SBB is dark with the line first, the time as HH.MM and delays in orange. Selecting a line, one of its stops or vehicles in the city also adds a Transit Planner section to the game's own info panel. For a line: vehicles running against those needed, the band in force and the next one, on time this hour, load now against this hour's usual, the rule that last changed it, and its worst problem (with Add 10% margin when it runs late). For a stop: people waiting and their average wait, next times, buttons to change what the line does there, and dots for the other lines (click one to go to it). For a vehicle: how long it is held and why, its load, the next stop and roughly when it gets there, the gap to the vehicle ahead against the target gap, and Hold +2 min / Release. Open in Transit Planner opens the planner there. Line is the live strip (below): the vehicles moving along the line, where you hold and release them.
+`),
+                    s("departures.board", "Departures view",
+`On the Timetable tab, select a line and switch its view to Live to see the line as it is running now.
+
+- **Live line** At the top, the line as a control-room strip: every stop on one track, left to right (the ↺ at the right end closes the loop back to the first stop). Vehicles glide along it in real time — the capsule fills with its load and is coloured by how late it runs (green on time, amber late, red very late, blue with no timetable); a standing vehicle pulses. Above each, its countdown. Under the track, the gap to the vehicle ahead in minutes: green when even, red when bunched, amber when a gap has opened. Orange bars under a stop are people waiting.
+- **Even out spacing** The yellow button holds every vehicle that runs too close to the one ahead at its next stop, by as much as it takes to restore the headway. Hover it first to see the plan (dashed rings with "+N min"). It says "Spacing is even" when there is nothing to do.
+- **On the strip** Drag a vehicle to the right to hold it at its next stop (a minute per step, shown as you drag). Right-click it to send it now, or to drop your instruction. Click it to follow it. Click a stop for its departure board: the next vehicles with their times, lateness and a ticking countdown.
+
+- **Status** (hover a vehicle) Running, Boarding, Held for timetable (waiting at the anchor for its slot), Held at timing point, Waiting for load, Held (the game's own unbunching hold, or a crowd still boarding), Returning to depot.
+
+Expected times follow each vehicle round the loop: the measured time of every leg, the stop time, the timetable slot at the anchor, the timing points, and the shortest wait at wait-for-load stops. They cannot foresee a large crowd, a load that fills late, or a traffic jam, so treat them like a real departure board: good for the next few minutes, rougher further ahead.`),
                 ],
             },
         ],
     },
     {
         id: "fleet",
-        title: "Fleet & depots",
+        title: "Depots",
         categories: [
-            {
-                id: "fleet",
-                title: "Fleet tab",
-                sections: [
-                    s("fleet.table", "The fleet table",
-`The vanilla transportation overview's table, with more columns: fleet running / target, headway, load, ticket price, vehicle models, peak and quiet hours, and maximum wait. Click a column heading to sort. The row buttons (show, active, day/night) are the game's own.
-
-![The Fleet tab](fleet.jpg)`),
-                    s("fleet.bulk", "Bulk changes",
-`Tick lines to change them together: switch policies such as Paid ticket and Day/Night, add or remove vehicle models (a model chip shows whether all, some or none of the ticked lines use it), or copy the first line's models to every line of the type. Changing models replaces vehicles gradually as they finish their trips.`),
-                ],
-            },
             {
                 id: "depots",
                 title: "Depots",
@@ -257,6 +274,16 @@ The fleet size is still set by the schedule. The timetable only lines departures
 Stops are nodes. Larger nodes are interchanges, ringed in the colours of their lines. A halo shows how many people are waiting. Vehicles move live: the ring shows the line colour, the fill shows the load, and hollow means boarding.
 
 ![The Network tab: bus lines over terrain, water and roads, with waiting halos and the minimap](network.jpg)`),
+                    s("network.world", "Lines in the city",
+`The same picture can be drawn over the city itself: Options, Transit Planner, **Bold transit lines** (in transport views, or always). Every passenger line is drawn boldly over the roads and tracks it really uses, in its own colour, with stops as discs and vehicles as capsules. Tick **Show the schedule** to add the planner's layer:
+
+- **Width** How often the line runs right now. A bus every 5 minutes is thick, every 30 minutes thin, so the map changes through the day.
+- **Faint and dashed** The line is not running now: a closed period, an Off band, switched off, or a day-only line at night.
+- **Stops** Rings in the colours of the lines that call there. They grow with the crowd waiting, and a warm halo (orange, then red) appears when people wait long. A square mark is the timetable's departure stop, a ring mark a timed stop. A stop every line skips now is hollow.
+- **Vehicles** Capsules on their line: filled while running, hollow while boarding, amber while held at a stop.
+- **Line colour shows** The line's own colour, or per stretch how full the vehicles are, or how late it runs against the plan (green, amber, red).
+
+Lines sharing a road sit side by side. Lines get thicker as you zoom out, so they stay readable from high up; Line width scales them all. Lines hidden in the game's transportation overview are left out.`),
                     s("network.list", "Line list and colours",
 `The list beside the map filters everything: the checkbox hides a line, clicking its name shows only that line, and double-clicking opens it in the Planner. Problems only keeps lines that are short of vehicles or at least 90 % full. Colour: load colours each leg by how full the vehicles on it are.
 
@@ -329,7 +356,48 @@ Stops are nodes. Larger nodes are interchanges, ringed in the colours of their l
                 title: "Automatic rules",
                 sections: [
                     s("rules.basics", "How rules work",
-`A rule says: for lines of this type (optionally whose name contains some text), when this happens, do this. Rules are saved in the mod settings, not the city, so they carry over to every save. They run in list order, and a later rule wins when two change the same thing. Rules marked auto run by themselves every so often. Run all applies every enabled rule once.`),
+`A rule says: for lines of this type (optionally whose name contains some text), when this happens, do this. Rules are saved in the mod settings, not the city, so they carry over to every save. They run from top to bottom by their Rule node's height, and a later rule wins when two change the same thing. Rules marked auto run by themselves every so often. Run all applies every enabled rule once.`),
+                    s("rules.graph", "The rules graph",
+`The Rules tab is visual scripting: you wire nodes into rules, the game runs them on every line, and the wires show what they are doing right now. Wires are coloured by what they carry — blue: lines, violet: yes/no, teal: a number, green: "do this".
+
+- **Groups** + Group wraps the selected rule in a named, coloured frame (or adds an empty one; drag rules into it). A node belongs to the group its centre sits in. Drag the title bar to move the group with its rules, the corner to resize it, ▾ to fold it away. Select a group to rename or recolour it, switch all its rules on or off, ungroup it, or delete it with its rules. Tidy lays the rules out again with each group's rules together.
+- **Folders on disk** Every rule is a file: ModsData/TransitPlanner/Rules/<folder>/<rule>.json (in the game's LocalLow data folder). Each group on the canvas is a folder; rules not in a group are in Unsorted. + Folder makes one, renaming or ungrouping a group renames or removes its folder, and moving a rule into a frame moves its file. Open shows the folder in Explorer; to share a rule, send its file. To add rules someone sent you, copy their files into a folder and press Rescan. A rule file holds everything wired to its Rule node, so it works on its own.
+- **Outline** The list beside the canvas: every group with its rules and an on/off box for each (the group's box switches them all), a find box, and click a rule to jump to it.
+
+### The Rule
+- **Rule** Each Rule node is one rule. Wire a Lines node into its lines port and yes/no nodes into its when port. It fires when ALL (or ANY) of them are yes; with none wired it always fires.
+- **When or While** When: its changes stay after it stops firing. While: the line is snapshotted first and put back exactly as it was when the rule stops firing — even after a save and reload.
+- **Then and Else** Actions wired out of Then run while it fires; those out of Else while it does not.
+- **Cooldown** Then actions at most once every N game hours.
+- **Auto** Off makes a dry run: the wires still show what it would do, Apply now runs it once.
+
+### Inputs
+- **Lines** Which lines: a type, part of a name, and/or a Schedule-tab group.
+- **Measure** A number about the line: peak, quietest, current or this hour's load, load at an hour, the load trend over three hours, load against the type's average, longest wait, the worst stop's wait or crowd, people waiting, lateness, on-time share, vehicles running or targeted, headway — or about the city: vehicles on the whole type, spare vehicles in its depots, the hour, the city's money. Loads are in %, waits in minutes.
+- **Flag** Short of vehicles, a new line, or always.
+- **Time window** Yes between two hours.
+- **Condition** A classic trigger with its threshold, in one node.
+
+### Logic, time and math
+- **Compare** A number (a) against b: >, ≥, <, ≤, =, between. b is typed in, or wired.
+- **AND / OR / NOT** Combine yes/no wires.
+- **For…** Yes only once its input has held for N hours without a break — a short spike will not fire the rule.
+- **Hysteresis** On when a number rises above one value, off only when it falls below another — no flapping around a single threshold.
+- **Math and Clamp** Work numbers out: a + − × ÷ min max b, and keep a result in a range.
+
+### Actions
+- **Set models, schedule, service hours, timetable, line options** As before.
+- **Set fleet** Run N vehicles — typed in, or a wired number (for example riders ÷ 60, clamped 2–12).
+- **Add vehicles** ± N vehicles on top of the line's target, once each time the rule starts firing.
+- **Set headway** Every N minutes, all day.
+- **Switch plan** To a named plan from the Schedule tab.
+
+### Using it
+- **Live values** Each wire shows its value for the line selected in the Planner (when the rule covers it), otherwise across lines: "3 of 12", "40–95%". Live wires flow; a rule that just changed a line glows. The Rule's inspector lists the lines it fires on and what it did recently.
+- **Adding nodes** Right-click empty space (or Add node) for the add menu; the node appears where you clicked. + Rule adds a whole worked example: load now > 85% → While → add a vehicle.
+- **Wiring** Drag from an output (right) onto a matching input (left). Drag a wire off an input to move it. Right-click a node or wire to delete it.
+- **Order** Rules run from top to bottom by their Rule node's height, and a later rule wins.
+- **Moving around** The wheel zooms, dragging empty space pans.`),
                     s("rules.triggers", "Triggers",
 `- **New line** Once, for each line the rules have not seen before.
 - **Always** Every time rules run.
@@ -367,7 +435,7 @@ At most four heatmaps show at once.`),
                     s("infoview.colours", "Buildings, vehicles and roads",
 `Buildings can be coloured by coverage, reach or frequency. Vehicles can be coloured by load, or by state: running, boarding, held (by a timetable or unbunching) or bunched. Line load can colour the roads the lines run on, leg by leg.`),
                     s("infoview.reach", "Click to reach",
-`While the infoview is on, click a stop in the world to make it the reach origin for the Reach heatmap and building colours.`),
+`To choose the reach origin for the Reach heatmap and building colours, switch one of them on and press **Pick a stop** on its row. While picking, the stop under the cursor is ringed (a click near a stop picks it too); click to make it the origin, click another to try again, and right-click, Esc or the button again to finish. Selecting a stop the usual way while the infoview is open still works.`),
                 ],
             },
         ],

@@ -7,15 +7,46 @@
 // The SVGcomponent sets 100%/100%; a definite height is what gives the viewport a size.
 .svg {
     width: 100%;
-    height: 195rem;
-    flex: 0 0 195rem;
+    height: 225rem;
+    flex: 0 0 225rem;
 }
 
-// The line itself, drawn like a transit map: a dark casing with the line's own colour inside.
+.well { fill: rgb(22, 27, 35); }
+
+// The line itself, drawn like a transit map: a light casing with the line's own colour inside.
 .trackCasing {
-    stroke: rgba(0, 0, 0, 0.55);
+    stroke: rgba(255, 255, 255, 0.28);
     stroke-linecap: round;
 }
+
+// Measured leg time over each wide enough leg.
+.legTime { fill: rgba(255, 255, 255, 0.55); font-size: 10rem; }
+.legTimeSlow { fill: rgb(255, 200, 80); }
+.legTimeBad { fill: rgb(255, 110, 100); }
+.spacer { display: flex; flex: 1 1 auto; }
+
+// Vehicle spacing over the track: the stretch behind each vehicle to the next.
+.gapBand { stroke-width: 3rem; stroke-linecap: round; }
+// Its own palette (blue / magenta / pale dashed), so it never reads as the lateness stripe's
+// green / amber / red.
+.gapEven { stroke: rgb(110, 175, 255); }
+.gapBunched { stroke: rgb(230, 90, 220); }
+.gapHole { stroke: rgba(255, 255, 255, 0.75); stroke-dasharray: 4 4; stroke-linecap: butt; }
+.gapEvenBg { background-color: rgb(110, 175, 255); }
+.gapBunchedBg { background-color: rgb(230, 90, 220); }
+.gapHoleBg { background-color: rgba(255, 255, 255, 0.75); }
+.legendGroup { display: flex; margin-right: 6rem; font-weight: bold; color: rgba(255, 255, 255, 0.75); }
+
+// Load on each leg under the lateness stripe (colour set inline from the load).
+.loadBand { stroke-width: 3rem; stroke-linecap: round; opacity: 0.85; }
+
+// The schedule's rules at a stop.
+.stopSkipped { fill: rgba(245, 247, 250, 0.35); }
+.skipStroke { stroke: rgb(240, 90, 75); stroke-width: 2.5rem; stroke-linecap: round; }
+.ruleMark { fill: rgb(255, 205, 90); }
+.ruleMarkHollow { fill: none; stroke: rgb(255, 205, 90); stroke-width: 1.5rem; }
+.ruleHand { stroke: rgb(255, 205, 90); stroke-width: 1.5rem; stroke-linecap: round; }
+.tipRule { color: rgb(255, 205, 90); }
 
 .track {
     stroke-linecap: round;
@@ -23,7 +54,7 @@
 
 // Lateness lives under the line so the casing above keeps the line's identity.
 .lateness {
-    stroke-width: 3rem;
+    stroke-width: 4rem;
     stroke-linecap: round;
 }
 
@@ -93,8 +124,10 @@
     flex-direction: row;
     flex-wrap: wrap;
     align-items: center;
+    padding: 5rem 8rem;
     font-size: 11rem;
     color: var(--textColorDim);
+    background-color: rgb(22, 27, 35);
 }
 
 .legendItem {
@@ -157,3 +190,7 @@
     color: rgba(255, 255, 255, 0.6);
 }
 
+
+// A hovered strip (lateness / load / spacing): lifted a little by the component and drawn thicker
+// and fully opaque, so the player sees which piece the tooltip is about. Last, so it wins.
+.stripHover { stroke-width: 6rem; opacity: 1; }

@@ -114,7 +114,6 @@ namespace TransitPlanner.Systems {
                 w.m_InShort = (byte)(keep ? 1 : 0);
                 buffer[i] = w;
             }
-            m_Log.Debug($"setVariant for {line}: {shortStops.Length} stop(s) in short form");
         }
 
         /// <summary>Rebuilds the line as its short or full form through the variant tool.</summary>

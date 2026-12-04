@@ -1,6 +1,6 @@
-﻿<Publish>
+<Publish>
 	<!--Id must be set in order to update existed mod. it is not required for publishing mod for the first time-->
-	<ModId Value="" />
+	<ModId Value="160151" />
 	<!--Name of the mod to display to players-->
 	<DisplayName Value="Transit Planner" />
 	<!--Short description of the mod-->
@@ -32,6 +32,7 @@ Pick a transport type on the left, a line in the list, and you get a **24-hour t
 - **Unbunching** — vanilla holds vehicles at stops to keep them evenly spaced. Set the hold from 0 % (never hold) to 300 % of the vanilla hold, per line.
 - **Route variants** (experimental) — a short-turn form of a line, remembered by stops and rebuilt on request.
 - **Wait for load** — hold vehicles at chosen stops until they are full enough, for at least and at most a time you set.
+- **Real-world loop** — recreating a real line? Enter its real loop time and type headways in real minutes; the mod stretches them to the in-game loop so the line runs as many vehicles as the real one.
 
 ### What the game already knows, finally shown
 For the selected line: current headway, fleet now vs the fleet the game is aiming for, load (riders / seats), the vanilla "not enough vehicles" state, fare, unbunching factor, **average wait and queue at every stop**, and **planned vs achieved time for every leg** so you can see where a line is losing time. A **line map** draws the loop with its vehicles, their load and state, legs coloured by how late they run, and interchange dots for the other lines at each stop — click any of them to jump there. A **24-hour history** of load and queue length (saved with the line) is drawn under the bands, so you see exactly which band is failing.
@@ -47,7 +48,7 @@ Every line of the type as a row on a shared 24-hour axis, like a traffic-signal 
 A table of every line of the type with its timetable at a glance — anchor stop, first departure, interval, timing points, **% on time** and **average lateness** — and the selected line's timetable editor underneath (drag the divider to share the height).
 
 - **Anchor stop**: vehicles boarding there wait for their slot, so the line runs "on the 15s".
-- **Every N minutes** from a first departure, **follow the bands** (each Headway band gets its own grid, so the fleet matches the timetable), or **set times** you pick by hand.
+- **Every N minutes** from a first departure, **follow the bands** (each Headway band gets its own grid from the band's start, so the fleet matches the timetable; First / Every then only apply outside Headway bands), or **set times** you pick by hand.
 - **Timing points** at some or all stops: a vehicle may not leave before its scheduled time there, derived from the leg times plus a margin you set.
 - **When late**: wait for the next free slot, or leave at once if only a few minutes behind.
 - **Pulse**: give every line at the anchor stop (or its station) the same departures, so passengers change on the same minutes.
@@ -98,7 +99,7 @@ A built-in guide to every feature, with screenshots and a search box. The **?** 
 - Schedules, service hours, timetables, fares, depot bindings and history are **saved with the city**, on the lines themselves. Presets and rules are saved with your settings.
 - A line you never touch stays exactly vanilla. The vanilla vehicle-count slider still works on any line, and on any band set to Vanilla.
 - No vanilla data is rewritten permanently: the mod re-applies its settings on the game's own tick and hands the line back when a band is cleared. Uninstalling leaves your lines with whatever vanilla policies they last had (day/night, inactive, paid ticket).
-- Units are the game's: a game day is about 73 simulation minutes, so "every 5 min" means five clock minutes on the in-game clock.
+- Units are the game's: a game day is about 73 simulation minutes, so "every 5 min" means five clock minutes on the in-game clock. Vehicles are slow against that clock, so a loop takes several times longer in game than in real life — use **Real-world loop** to enter real-life headways.
 	</LongDescription>
 	<!--Thumbnail-->
 	<Thumbnail Value="Properties/TransitPlanner.jpg" />
@@ -115,16 +116,23 @@ A built-in guide to every feature, with screenshots and a search box. The **?** 
 	<!--Link to the forum post where the mod can be discussed-->
 	<ForumLink Value="https://forum.paradoxplaza.com/forum/threads/transit-planner.1942795/" />
 	<!--Version of the mod-->
-	<ModVersion Value="1.0" />
+	<ModVersion Value="1.2" />
 	<!--Recommended version of the base game to use the mod-->
-	<GameVersion Value="1.6.2*" />
+	<GameVersion Value="1.6.4*" />
 	<!--Dependency for the mod, can be set multiple times-->
 	<Dependency Id="" />
 	<!--Required DLC, can be set multiple times. Supported values are "Landmark Buildings", "San Fransisco Set", "Beach Properties", "Urban Promenades", "Modern Architecture"-->
 	<RequiredDLC Value="" />
 	<!--Change log for new version. Single line or multi line. Supports minimal markdown subset-->
-	<ChangeLog># Version 1.0
-- Release	
+	<ChangeLog># Version 1.2
+- **Rules are now a node graph.** Wire conditions to actions visually, see live values on the wires, and save or share rules as files.
+- **Timetable studio.** Paint departures across the day, set departures per hour, or plan vehicles on a roster.
+- **Live line view.** Watch vehicles move along the line with load and lateness, and even out bunched vehicles in one click.
+- **Findings.** The mod tells you where a line runs late or waits too long, with a fix button.
+- **Skip and wait stops on the timeline**, for any part of the day.
+- **Real minutes.** Type real-world headways and the mod converts them for you.
+- Buses now always stop at timetabled and wait-for-load stops.
+- Bug fixes, including renamed stations showing old names and vehicles getting stuck boarding.
 	</ChangeLog>
 	<!--External link, can be set multiple times. supported types are "discord", "github", "youtube", "twitch", "x", "paypal", "patreon", "buymeacoffee", "kofi", "crowdin", "gitlab", "gofundme"-->
 	<ExternalLink Type="github" Url="https://github.com/bruceyboy24804/TransitPlanner" />

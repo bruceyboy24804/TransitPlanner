@@ -98,11 +98,52 @@ namespace TransitPlanner.Domain {
         public RuleServiceHours serviceHours;
         public RuleTimetable timetable;
         public RuleOptions options;
+
+        /// <summary>
+        /// Several conditions (the node graph's condition nodes wired into the rule's gate). When
+        /// any are present they replace <see cref="trigger"/> / <see cref="threshold"/> /
+        /// <see cref="hour"/>, which stay filled with the first one so an older mod build still
+        /// reads something sensible.
+        /// </summary>
+        public List<RuleCondition> conditions = new List<RuleCondition>();
+        /// <summary>With <see cref="conditions"/>: true = fire when ANY passes, false = only when ALL pass.</summary>
+        public bool any;
+    }
+
+    /// <summary>One condition of a rule: a trigger with its threshold, optionally negated.</summary>
+    public class RuleCondition {
+        /// <summary><see cref="RuleTrigger"/> as int.</summary>
+        public int trigger;
+        public float threshold;
+        public int hour = 8;
+        /// <summary>Passes when the trigger does NOT.</summary>
+        public bool not;
     }
 
     /// <summary>The rule set, JSON-serialised into <c>Setting.RulesJson</c>.</summary>
     public class RuleSet {
         public int version = 1;
         public List<Rule> rules = new List<Rule>();
+        /// <summary>The Rules tab's node graph (layout and wiring), opaque to C#: the UI compiles it into <see cref="rules"/>.</summary>
+        public string graph = "";
+    }
+
+    /// <summary>
+    /// How a rule is doing right now, for the node graph's live wires: lines in its scope, lines
+    /// passing each condition, lines it fires on, and when it last changed a line.
+    /// </summary>
+    public class RuleLive {
+        public string id = "";
+        public int inScope;
+        public int[] passing = System.Array.Empty<int>();
+        public int firing;
+        /// <summary>Simulation frames since the rule last changed a line; −1 never (this session).</summary>
+        public int sinceApplied = -1;
+        /// <summary>Lines it changed the last time it did.</summary>
+        public int lastApplied;
+        /// <summary>Names of (up to 12 of) the lines it fires on now.</summary>
+        public string[] firingLines = System.Array.Empty<string>();
+        /// <summary>While rules: lines it is holding in its state now.</summary>
+        public int active;
     }
 }

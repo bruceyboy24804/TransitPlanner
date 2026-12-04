@@ -1,0 +1,171 @@
+// The Dispatch view's Line: problem cards under a thin bar of the loop. Every container states
+// display: flex (inside the panel's Scrollable divs compute display: block); borders and radii
+// are longhands (a var() in a shorthand drops the declaration).
+
+@mixin radius($r) {
+    border-top-left-radius: $r; border-top-right-radius: $r; border-bottom-left-radius: $r; border-bottom-right-radius: $r;
+}
+
+.host { display: flex; flex-direction: column; margin: 6rem 8rem 10rem 8rem; padding: 10rem 12rem; background-color: rgb(24, 29, 38); @include radius(6rem); }
+
+.head { display: flex; flex-direction: row; align-items: center; margin-bottom: 6rem; }
+.title { display: flex; font-size: 15rem; color: rgb(255, 255, 255); letter-spacing: 1rem; text-transform: uppercase; margin-right: 14rem; }
+.clock { display: flex; font-size: 17rem; color: rgb(255, 205, 90); margin-right: 14rem; }
+.summary { display: flex; font-size: 12rem; color: rgba(255, 255, 255, 0.6); }
+.grow { display: flex; flex: 1 1 auto; }
+
+// The loop, drawn as Traffic's RowBar (readable/Traffic.mjs RowBar / Traffic.css tokens): a
+// rounded dark well, the gaps between buses coloured inside it with the signal colours.
+.barHost { display: flex; position: relative; cursor: pointer; }
+.well { fill: rgba(0, 0, 0, 0.25); }
+.tick { stroke: rgba(127, 151, 161, 0.7); stroke-width: 1; }
+.tickAnchor { stroke: rgb(251, 211, 64); stroke-width: 2; }
+.halo { fill: rgba(0, 0, 0, 0.55); }
+.dot { stroke: rgb(24, 29, 38); stroke-width: 1; }
+.dotHover { stroke: var(--accentColorNormal); stroke-width: 2; }
+// Few's bullet-graph rule: normal is quiet grey, only the two problems take a colour.
+.segOk { fill: rgba(255, 255, 255, 0.16); }
+.segWarn { fill: rgba(255, 150, 60, 0.75); }
+.segBad { fill: rgba(249, 82, 80, 0.85); }
+.segUnknown { fill: rgba(255, 255, 255, 0.06); }
+.gapText { fill: var(--textColor); font-size: 10rem; font-weight: bold; }
+.busTag { fill: var(--textColorLocked); font-size: 10rem; font-weight: bold; }
+.busTagOn { fill: var(--accentColorNormal); font-size: 10rem; font-weight: bold; }
+.barLabel { fill: var(--textColorLocked); font-size: 10rem; }
+.pill { fill: rgba(12, 16, 22, 0.94); stroke: rgba(255, 255, 255, 0.3); stroke-width: 1; }
+.pillText { fill: var(--textColor); font-size: 10rem; }
+.pillTextHot { fill: rgb(249, 82, 80); font-size: 10rem; font-weight: bold; }
+
+// The cycle rows (Traffic's GhostChart): row labels, hover band, the longest-gap bracket, the table.
+.rowLabel { fill: var(--textColorLocked); font-size: 11rem; }
+.rowLabelNow { fill: rgb(251, 211, 64); font-size: 11rem; font-weight: bold; }
+.rowHover { fill: rgba(255, 255, 255, 0.05); }
+.measure { stroke: var(--textColor); stroke-width: 1.5; }
+.measureHot { stroke: rgb(249, 82, 80); stroke-width: 1.5; }
+.rule { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.underline { stroke: var(--activeColorBright); stroke-width: 1; }
+.colHead { fill: var(--textColorLocked); font-size: 11rem; }
+.colLabel { fill: var(--textColorLocked); font-size: 10rem; }
+.cell { fill: var(--textColor); font-size: 12rem; }
+.cellFaint { fill: rgba(127, 151, 161, 0.9); font-size: 12rem; }
+.cellRed { fill: rgb(249, 82, 80); font-size: 12rem; font-weight: bold; }
+.swMeasure { height: 2rem; background-color: var(--textColor); }
+
+// Traffic's legend strip: square swatches, dim text.
+.legend { display: flex; flex-direction: row; flex-wrap: wrap; align-items: center; margin-bottom: 8rem; font-size: 11rem; color: var(--textColorLocked); }
+.legendItem { display: flex; flex-direction: row; align-items: center; margin-right: 12rem; margin-top: 2rem; }
+.sw { width: 10rem; height: 10rem; margin-right: 5rem; @include radius(2rem); }
+.swOk { background-color: rgba(255, 255, 255, 0.25); }
+.swWarn { background-color: rgba(255, 150, 60, 0.85); }
+.swBad { background-color: rgba(249, 82, 80, 0.9); }
+.swHeld { background-color: rgb(195, 140, 255); @include radius(5rem); }
+.swWait { width: 4rem; background-color: rgba(140, 200, 255, 0.8); }
+
+// Holds on the strip: violet = yours, white = the schedule's own (timetable, wait for load).
+.heldMine { fill: none; stroke: rgb(195, 140, 255); stroke-width: 2; }
+.heldOther { fill: none; stroke: rgba(255, 255, 255, 0.55); stroke-width: 1.5; stroke-dasharray: 3 2; }
+.holdMark { fill: rgb(195, 140, 255); }
+.busTagHeld { fill: rgb(195, 140, 255); font-size: 10rem; font-weight: bold; }
+.pillAction { fill: rgba(60, 40, 90, 0.95); stroke: rgb(195, 140, 255); stroke-width: 1.5; cursor: pointer; }
+
+// Who is waiting at each stop (now row).
+.wait { fill: rgba(140, 200, 255, 0.7); }
+.waitHot { fill: rgba(255, 150, 60, 0.85); }
+.waitText { fill: var(--textColor); font-size: 10rem; }
+
+// Excess wait + TCQSM grade tiles.
+.gradeCell { fill: rgb(20, 20, 20); font-size: 12rem; font-weight: bold; }
+.gradeFill_A { fill: rgb(110, 205, 110); }
+.gradeFill_B { fill: rgb(165, 215, 105); }
+.gradeFill_C { fill: rgb(235, 215, 95); }
+.gradeFill_D { fill: rgb(240, 175, 70); }
+.gradeFill_E { fill: rgb(240, 130, 75); }
+.gradeFill_F { fill: rgb(235, 85, 75); }
+
+// The threshold switch (Capital Metro 50/150 or Swiftly 75/125).
+.limits { display: flex; flex-direction: row; margin-left: auto; }
+.limit, .limitOn {
+    display: flex; padding: 2rem 8rem; margin-left: 4rem; font-size: 11rem; cursor: pointer; @include radius(3rem);
+}
+.limit { color: var(--textColor); background-color: rgba(255, 255, 255, 0.12); }
+.limit:hover { background-color: var(--activeColor); }
+.limitOn { color: rgb(255, 255, 255); background-color: var(--accentColorDark); }
+.swBus { background-color: rgb(235, 240, 248); @include radius(5rem); }
+.swGhost {
+    @include radius(5rem);
+    border-width: 1.5rem; border-style: solid;
+    border-top-color: rgba(255, 255, 255, 0.6); border-right-color: rgba(255, 255, 255, 0.6);
+    border-bottom-color: rgba(255, 255, 255, 0.6); border-left-color: rgba(255, 255, 255, 0.6);
+}
+
+// A problem, and what would help.
+.card {
+    display: flex; flex-direction: row; align-items: center; margin-top: 6rem; padding: 8rem 10rem;
+    background-color: rgba(255, 255, 255, 0.04);
+    border-left-width: 4rem; border-left-style: solid; border-left-color: rgba(255, 255, 255, 0.2);
+    @include radius(4rem);
+}
+.bad { border-left-color: rgb(240, 95, 80); }
+.warn { border-left-color: rgb(240, 180, 70); }
+.info { border-left-color: rgb(120, 200, 255); }
+.ok { border-left-color: rgb(120, 210, 120); }
+.cardMain { display: flex; flex-direction: column; flex: 1 1 auto; }
+.cardTitle { display: flex; font-size: 14rem; color: rgb(255, 255, 255); }
+.cardDetail { display: flex; font-size: 12rem; color: rgba(255, 255, 255, 0.65); margin-top: 2rem; }
+.buses { display: flex; flex-direction: row; flex-wrap: wrap; margin-top: 4rem; }
+.bus {
+    display: flex; margin-right: 4rem; margin-top: 2rem; padding: 1rem 6rem; font-size: 11rem; color: rgba(255, 255, 255, 0.8);
+    background-color: rgba(255, 255, 255, 0.07); @include radius(3rem);
+}
+// What would help, in words: informative only, nothing here acts.
+.advice { display: flex; font-size: 12rem; color: rgb(255, 215, 130); margin-top: 4rem; }
+
+
+// Ghosts on the loop bar: where each bus would be evenly spaced.
+.ghost { fill: none; stroke: rgba(98, 230, 95, 0.7); stroke-width: 1.5; }
+.ghostOff { fill: none; stroke: rgba(255, 255, 255, 0.6); stroke-width: 1.5; }
+.ghostLink { stroke: rgba(255, 255, 255, 0.3); stroke-width: 1; stroke-dasharray: 3 2; }
+
+// A card's diagram: now (top) vs evenly spaced (bottom).
+.card { flex-wrap: nowrap; }
+.diagram { margin-left: 12rem; }
+.dAxis { stroke: rgba(255, 255, 255, 0.18); stroke-width: 1; }
+.dLabel { fill: var(--textColorLocked); font-size: 9rem; }
+.dName { fill: var(--textColor); font-size: 9rem; font-weight: bold; }
+.dDot { fill: rgb(235, 240, 248); stroke: rgba(0, 0, 0, 0.55); stroke-width: 2; }
+.dDotBad { fill: rgb(249, 82, 80); stroke: rgba(0, 0, 0, 0.55); stroke-width: 2; }
+.dGhost { fill: none; stroke: rgb(98, 230, 95); stroke-width: 1.5; }
+.dArrow { stroke: rgba(195, 140, 255, 0.85); stroke-width: 1.2; stroke-dasharray: 4 3; }
+.dHead { fill: rgb(195, 140, 255); }
+.dGap { fill: rgba(251, 211, 64, 0.3); }
+.dTarget { fill: rgba(98, 230, 95, 0.22); }
+
+// Recent headways at the departure stop.
+.recent { display: flex; flex-direction: column; margin-top: 10rem; }
+.recentTitle { display: flex; font-size: 12rem; color: rgba(255, 255, 255, 0.7); margin-bottom: 2rem; }
+.hBand { fill: rgba(0, 0, 0, 0.25); }
+.hTarget { stroke: rgba(98, 230, 95, 0.7); stroke-width: 1; stroke-dasharray: 4 3; }
+.hOk { fill: rgba(98, 230, 95, 0.6); }
+.hWarn { fill: rgba(251, 211, 64, 0.75); }
+.hBad { fill: rgba(249, 82, 80, 0.85); }
+
+// Excess Wait Time, the headline (TfL's measure for frequent services).
+.ewt { display: flex; flex-direction: column; margin-bottom: 8rem; }
+.ewtBad { display: flex; font-size: 15rem; color: rgb(255, 170, 120); }
+.ewtOk { display: flex; font-size: 15rem; color: rgb(150, 220, 140); }
+.ewtSub { display: flex; font-size: 11rem; color: rgba(255, 255, 255, 0.5); margin-top: 2rem; }
+
+// The spacing grade (TCQSM's headway-regularity LOS): a letter tile and what it means.
+.grade { display: flex; flex-direction: row; align-items: center; margin-bottom: 6rem; }
+.gradeLetter {
+    display: flex; align-items: center; justify-content: center; width: 34rem; height: 34rem; margin-right: 10rem;
+    font-size: 22rem; font-weight: bold; color: rgb(20, 20, 20);
+    border-top-left-radius: 5rem; border-top-right-radius: 5rem; border-bottom-left-radius: 5rem; border-bottom-right-radius: 5rem;
+}
+.grade_A { background-color: rgb(110, 205, 110); }
+.grade_B { background-color: rgb(165, 215, 105); }
+.grade_C { background-color: rgb(235, 215, 95); }
+.grade_D { background-color: rgb(240, 175, 70); }
+.grade_E { background-color: rgb(240, 130, 75); }
+.grade_F { background-color: rgb(235, 85, 75); }
+.gradeText { display: flex; flex-direction: column; font-size: 14rem; color: rgb(255, 255, 255); }

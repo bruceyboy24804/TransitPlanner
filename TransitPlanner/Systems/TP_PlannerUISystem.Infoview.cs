@@ -33,7 +33,50 @@ namespace TransitPlanner.Systems {
         private void CreateInfoviewStatsBindings() {
             m_AllStopQuery   = SystemAPI.QueryBuilder().WithAll<Game.Routes.TransportStop, Game.Objects.Transform>().WithNone<Temp, Deleted>().Build();
             m_BuildingQueryIv = SystemAPI.QueryBuilder().WithAll<Game.Buildings.Building, Game.Objects.Transform>().WithNone<Temp, Deleted, Owner>().Build();
-            CreateBinding("infoviewStats", ReadInfoviewStats);
+            m_IvStatsBinding = CreateBinding("infoviewStats", ReadInfoviewStats);
+            // The Reach origin picker (TP_ReachPickerToolSystem): its state for the legend button, and the toggle.
+            m_PickingBinding = CreateBinding("reachPicking", () => World.GetOrCreateSystemManaged<TP_ReachPickerToolSystem>().Picking);
+            CreateTrigger("toggleReachPicker", () => World.GetOrCreateSystemManaged<TP_ReachPickerToolSystem>().Toggle());
+        }
+
+        private Colossal.UI.Binding.GetterValueBinding<bool> m_PickingBinding;
+
+        // The infoview's legend rows read this while the panel is closed, so OnUpdate refreshes it on its own then.
+        private Colossal.UI.Binding.GetterValueBinding<InfoviewStats> m_IvStatsBinding;
+
+        /// <summary>Whether the planner panel is open; the other UI systems skip their updates while it is not.</summary>
+        internal bool PanelOpen => m_Visible.Value;
+
+        /// <summary>Per transport type, passenger and cargo apart: lines, vehicles running, load, waiting, lines short of vehicles.</summary>
+        private TypeSummary[] ReadTypeSummaries() {
+            var em = EntityManager;
+            var byType = new SortedDictionary<int, TypeSummary>();
+            using (var lines = m_LineQuery.ToEntityArray(Allocator.Temp)) {
+                foreach (var line in lines) {
+                    var prefab = em.GetComponentData<PrefabRef>(line).m_Prefab;
+                    if (!em.HasComponent<TransportLineData>(prefab)) continue;
+                    var data = em.GetComponentData<TransportLineData>(prefab);
+                    if (!data.m_PassengerTransport && !data.m_CargoTransport) continue;
+                    var cargo = !data.m_PassengerTransport;
+                    // Train, Ship and Airplane carry both: a line is one or the other, so they key apart.
+                    var key = (int)data.m_TransportType * 2 + (cargo ? 1 : 0);
+                    if (!byType.TryGetValue(key, out var t)) byType[key] = t = new TypeSummary { id = data.m_TransportType.ToString(), cargo = cargo };
+                    t.lines++;
+                    if ((em.GetComponentData<TransportLine>(line).m_Flags & TransportLineFlags.NotEnoughVehicles) != 0) t.shortLines++;
+                    if (em.HasBuffer<RouteVehicle>(line)) {
+                        foreach (var rv in em.GetBuffer<RouteVehicle>(line, true)) {
+                            t.vehicles++;
+                            CountRiders(rv.m_Vehicle, out var riders, out var capacity);
+                            t.riders += riders; t.capacity += capacity;
+                        }
+                    }
+                    foreach (var wp in em.GetBuffer<RouteWaypoint>(line, true)) {
+                        if (em.HasComponent<WaitingPassengers>(wp.m_Waypoint)) t.waiting += em.GetComponentData<WaitingPassengers>(wp.m_Waypoint).m_Count;
+                    }
+                }
+            }
+            var list = new List<TypeSummary>(byType.Values);
+            return list.ToArray();
         }
 
         private InfoviewStats ReadInfoviewStats() {
@@ -75,7 +118,7 @@ namespace TransitPlanner.Systems {
             s.avgFrequency = freqN > 0 ? freqSum / freqN : 0f;
             s.bestFrequency = bestFreq;
             s.worstWaiting = worstWait;
-            if (worstStop != Entity.Null) s.worstStopName = m_Names.GetName(worstStop);
+            if (worstStop != Entity.Null) s.worstStopName = StopName(worstStop);
 
             // Buildings within a walk of a stop: the 3×3 cells around the building's own.
             var buildings = m_BuildingQueryIv.ToEntityArray(Allocator.Temp);
@@ -99,7 +142,7 @@ namespace TransitPlanner.Systems {
             if (rStops != null && rMin != null) {
                 s.reachMax = rMax;
                 for (var i = 0; i < rStops.Length && i < rMin.Length; i++) {
-                    if (rMin[i] == 0f && em.Exists(rStops[i])) s.reachOriginName = m_Names.GetName(rStops[i]);
+                    if (rMin[i] == 0f && em.Exists(rStops[i])) s.reachOriginName = StopName(rStops[i]);
                     if (rMin[i] >= 0f && rMin[i] <= rMax) s.reachStops++;
                 }
             }
@@ -112,6 +155,7 @@ namespace TransitPlanner.Systems {
                 else if (v.state == TP_InfoviewSystem.kStateBoarding) s.boarding++;
             }
             if (s.vehicles > 0) s.avgLoad /= s.vehicles;
+            s.types = ReadTypeSummaries();
             return m_IvStats = s;
         }
     }

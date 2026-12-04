@@ -49,8 +49,17 @@ namespace TransitPlanner {
             updateSystem.UpdateBefore<TP_ScheduleApplySystem, TransportLineSystem>(SystemUpdatePhase.GameSimulation);
             // Rules write bands/models the apply tick then picks up; a slow tick of its own.
             updateSystem.UpdateAt<TP_RulesSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAt<TP_DayClockSystem>(SystemUpdatePhase.GameSimulation);
             updateSystem.UpdateAt<TP_TimetableSystem>(SystemUpdatePhase.GameSimulation);
             updateSystem.UpdateAt<TP_LoadWaitSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAt<TP_ForceStopSystem>(SystemUpdatePhase.GameSimulation);
+            updateSystem.UpdateAt<TP_LinePrioritySystem>(SystemUpdatePhase.GameSimulation);
+            // After the timetable and load-wait holds, so a dispatcher's hold or release wins.
+            updateSystem.UpdateAfter<TP_DispatchHoldSystem, TP_LoadWaitSystem>(SystemUpdatePhase.GameSimulation);
+            // Releases vehicles our holds left waiting after the game took them off their line.
+            updateSystem.UpdateAt<TP_HoldGuardSystem>(SystemUpdatePhase.GameSimulation);
+            // The Recorder: logs every stop visit once it ends.
+            updateSystem.UpdateAt<TP_DepartureLogSystem>(SystemUpdatePhase.GameSimulation);
             // Express running: tags the stops being skipped now; the pathfinding re-send must come
             // right after vanilla's own edge rewrite in the same phase, or vanilla's would win.
             updateSystem.UpdateAt<TP_SkipStopSystem>(SystemUpdatePhase.GameSimulation);
@@ -66,11 +75,15 @@ namespace TransitPlanner {
             // Building colouring runs from a Harmony prefix on ObjectColorSystem; it only needs to exist.
             Unity.Entities.World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<TP_BuildingColorSystem>();
             Unity.Entities.World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<TP_NetLoadColorSystem>();
+            // The section in the game's own selected-info panel adds itself to it (AddMiddleSection), which pumps it.
+            Unity.Entities.World.DefaultGameObjectInjectionWorld.GetOrCreateSystemManaged<TP_TimetableInfoSection>();
             updateSystem.UpdateAt<TP_WorldOverlaySystem>(SystemUpdatePhase.Rendering);
+            updateSystem.UpdateAt<TP_LineOverlaySystem>(SystemUpdatePhase.Rendering);
             // Heatmap channels are filled after vanilla's overlay system has (re)set the terrain override.
             updateSystem.UpdateAfter<TP_HeatmapSystem, Game.Rendering.OverlayInfomodeSystem>(SystemUpdatePhase.PreCulling);
             // The variant tool runs only while it is the active tool (three frames per rebuild).
             updateSystem.UpdateAt<TP_RouteVariantToolSystem>(SystemUpdatePhase.ToolUpdate);
+            updateSystem.UpdateAt<TP_ReachPickerToolSystem>(SystemUpdatePhase.ToolUpdate);
             updateSystem.UpdateAt<TP_PlannerUISystem>(SystemUpdatePhase.UIUpdate);
             updateSystem.UpdateAt<TP_FleetUISystem>(SystemUpdatePhase.UIUpdate);
         }

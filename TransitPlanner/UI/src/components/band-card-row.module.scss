@@ -1,0 +1,95 @@
+// The Bands view, Traffic's Stages.
+.scroll { width: 100%; }
+.row { display: flex; flex-direction: row; align-items: stretch; padding: 6rem 0; }
+.densityRow { display: flex; flex-direction: row; justify-content: flex-end; }
+.density { font-size: 11rem; color: var(--textColorDim); pointer-events: auto; &:hover { color: rgb(255, 255, 255); } }
+.densityOn { color: var(--accentColorNormal); }
+
+.card {
+    display: flex;
+    flex-direction: column;
+    flex: 0 0 220rem;
+    width: 220rem;
+    padding: 6rem 8rem;
+    font-size: 12rem;
+    color: var(--textColor);
+    background-color: rgba(255, 255, 255, 0.05);
+    border-top-width: 1px; border-right-width: 1px; border-bottom-width: 1px; border-left-width: 1px;
+    border-top-style: solid; border-right-style: solid; border-bottom-style: solid; border-left-style: solid;
+    border-top-color: rgba(255, 255, 255, 0.2); border-right-color: rgba(255, 255, 255, 0.2); border-bottom-color: rgba(255, 255, 255, 0.2); border-left-color: rgba(255, 255, 255, 0.2);
+    margin-right: 6rem;
+    pointer-events: auto;
+    &:hover { background-color: rgba(255, 255, 255, 0.09); }
+}
+.compact { flex: 0 0 200rem; width: 200rem; padding: 4rem 6rem; }
+.active { border-top-color: rgb(98, 230, 95); border-right-color: rgb(98, 230, 95); border-bottom-color: rgb(98, 230, 95); border-left-color: rgb(98, 230, 95); }
+.warned { border-top-color: rgb(255, 200, 90); border-right-color: rgb(255, 200, 90); border-bottom-color: rgb(255, 200, 90); border-left-color: rgb(255, 200, 90); }
+.selected { background-color: rgba(74, 192, 240, 0.18); border-top-color: rgb(255, 255, 255); border-right-color: rgb(255, 255, 255); border-bottom-color: rgb(255, 255, 255); border-left-color: rgb(255, 255, 255); }
+
+.head { display: flex; flex-direction: row; align-items: center; margin-bottom: 5rem; }
+.title { font-size: 13rem; font-weight: bold; margin-right: 6rem; }
+.chip { display: flex; flex: 0 1 auto; min-width: 0; }
+.spacer { flex: 1 1 auto; }
+.action, .actionDanger { display: flex; padding: 0 3rem; font-size: 14rem; color: rgba(255, 255, 255, 0.6); pointer-events: auto; }
+.action { font-size: 11rem; }
+.action:hover { color: rgb(255, 255, 255); }
+.actionDanger:hover { color: rgb(255, 110, 100); }
+
+.fields { display: flex; flex-direction: column; }
+.fieldsLine { display: flex; flex-direction: row; flex-wrap: wrap; }
+.field { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 3rem; }
+.fieldsLine .field { margin-right: 6rem; }
+.fieldsLine .fieldLabel { margin-right: 4rem; }
+.fieldLabel { font-size: 11rem; color: rgba(255, 255, 255, 0.6); }
+.stepper { display: flex; flex-direction: row; align-items: center; }
+.step {
+    display: flex; align-items: center; justify-content: center; width: 18rem; height: 18rem; font-size: 13rem;
+    color: rgb(255, 255, 255); background-color: rgba(255, 255, 255, 0.1); pointer-events: auto;
+    &:hover { background-color: var(--accentColorNormal); }
+}
+.stepValue { display: flex; justify-content: center; min-width: 52rem; font-size: 12rem; font-weight: bold; }
+
+.text { font-size: 11rem; color: rgba(255, 255, 255, 0.65); margin-top: 2rem; }
+.warnText { font-size: 11rem; color: rgb(255, 200, 90); margin-top: 2rem; }
+
+.foot { position: relative; display: flex; flex-direction: column; margin-top: 5rem; font-size: 11rem; color: rgba(255, 255, 255, 0.6); }
+.footActive { color: rgb(98, 230, 95); }
+.footShort { color: rgb(255, 200, 90); }
+.footText { display: flex; }
+.track { height: 3rem; margin-bottom: 3rem; background-color: rgba(255, 255, 255, 0.12); }
+.bar { height: 100%; background-color: rgb(98, 230, 95); }
+.footShort .bar { background-color: rgb(255, 200, 90); }
+
+.add, .addTrailing {
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    align-self: center;
+    flex: 0 0 auto;
+    width: 18rem;
+    height: 18rem;
+    margin-left: 3rem;
+    margin-right: 3rem;
+    font-size: 13rem;
+    color: rgba(255, 255, 255, 0.7);
+    background-color: rgba(255, 255, 255, 0.08);
+    border-top-left-radius: 9rem; border-top-right-radius: 9rem; border-bottom-left-radius: 9rem; border-bottom-right-radius: 9rem;
+    pointer-events: auto;
+    &:hover { color: rgb(10, 14, 18); background-color: var(--accentColorNormal); }
+}
+.addTrailing { width: 26rem; height: 26rem; border-top-left-radius: 13rem; border-top-right-radius: 13rem; border-bottom-left-radius: 13rem; border-bottom-right-radius: 13rem; }
+.extras { display: flex; flex-direction: column; }
+.extraRow { display: flex; flex-direction: row; align-items: center; justify-content: space-between; margin-bottom: 3rem; }
+.extraRow > span { flex: 0 0 auto; margin-right: 6rem; font-size: 11rem; color: rgba(255, 255, 255, 0.6); }
+.extraRow > div { flex: 1 1 0; min-width: 0; font-size: 11rem; }
+// The model picker, down to the mode chip's size: the game's toggle is a 54px button.
+.extraRow button {
+    height: 20rem !important;
+    min-height: 20rem !important;
+    padding: 0 4rem 0 6rem !important;
+    font-size: 11rem !important;
+    background-color: rgba(255, 255, 255, 0.12) !important;
+    border-top-left-radius: 3rem; border-top-right-radius: 3rem; border-bottom-left-radius: 3rem; border-bottom-right-radius: 3rem;
+}
+.extraRow button div { font-size: 11rem !important; height: auto !important; }
+.extraRow button > div:last-child { width: 12rem !important; height: 12rem !important; }

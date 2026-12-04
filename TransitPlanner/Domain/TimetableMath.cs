@@ -32,7 +32,7 @@ namespace TransitPlanner.Domain {
             uint total = 0;
             // A departure outside service hours is skipped by starting again at the next opening.
             for (var tries = 0; tries < 8; tries++) {
-                var w = WaitRaw(tt, bands, bandsOn, list, (t + total) % kDay);
+                var w = WaitRaw(tt, bands, bandsOn, list, (t + total) % kDay, schedule.RealScale);
                 if (w == uint.MaxValue) return w;
                 var at = (t + total + w) % kDay;
                 var until = ClosedHours.UntilOpen(closed, schedule, at);
@@ -44,7 +44,9 @@ namespace TransitPlanner.Domain {
         }
 
         private static uint WaitRaw(in TP_Timetable tt, DynamicBuffer<TP_ScheduleBand> bands, bool bandsOn,
-                                    DynamicBuffer<TP_TimetableDeparture> list, uint t) {
+                                    DynamicBuffer<TP_TimetableDeparture> list, uint t, float scale) {
+            // scale: the real-world loop stretch (TP_LineSchedule.RealScale) on every interval;
+            // First and set times are clock times and stay put.
             t %= kDay;
             if ((tt.m_Flags & TimetableFlags.List) != 0) {
                 if (!list.IsCreated || list.Length == 0) return uint.MaxValue;
@@ -70,7 +72,8 @@ namespace TransitPlanner.Domain {
                     var since = Fwd(b.m_Start, d0);
                     var left  = len - since;
                     if (b.m_Mode == BandMode.Headway && b.m_Headway > 0f) {
-                        var iv  = (uint)System.Math.Max(60f, b.m_Headway * 60f);
+                        // The band headway is simulation seconds (the vehicles' spacing): on the clock, ÷ DayClock.
+                        var iv  = (uint)System.Math.Max(60f, DayClock.ToDay(b.m_Headway * 60f * scale));
                         var off = (iv - since % iv) % iv;
                         if (off < left) return waited + off;
                     }
@@ -88,8 +91,8 @@ namespace TransitPlanner.Domain {
                         if (w > 0 && w < until) until = w;
                     }
                 }
-                var interval = System.Math.Max(60u, tt.m_Interval);
-                var first    = tt.m_First % kDay;
+                var interval = (uint)System.Math.Max(60f, tt.m_Interval * scale);
+                var first   = tt.m_First % kDay;
                 uint offset;
                 if (d0 < first) offset = first - d0;
                 else { var s = (d0 - first) % interval; offset = s == 0 ? 0 : interval - s; }
@@ -117,7 +120,7 @@ namespace TransitPlanner.Domain {
 
         /// <summary>The interval the grid runs at around <paramref name="t"/>, for resync windows; a list uses its widest gap.</summary>
         public static uint IntervalAt(in TP_Timetable tt, DynamicBuffer<TP_ScheduleBand> bands, bool bandsOn,
-                                      DynamicBuffer<TP_TimetableDeparture> list, uint t) {
+                                      DynamicBuffer<TP_TimetableDeparture> list, uint t, float scale = 1f) {
             if ((tt.m_Flags & TimetableFlags.List) != 0) {
                 if (!list.IsCreated || list.Length < 2) return kDay;
                 uint widest = 0;
@@ -131,10 +134,10 @@ namespace TransitPlanner.Domain {
             if (bandsOn && (tt.m_Flags & TimetableFlags.FollowBands) != 0 && bands.IsCreated) {
                 var i = BandAt(bands, t % kDay);
                 if (i >= 0 && bands[i].m_Mode == BandMode.Headway && bands[i].m_Headway > 0f) {
-                    return (uint)System.Math.Max(60f, bands[i].m_Headway * 60f);
+                    return (uint)System.Math.Max(60f, DayClock.ToDay(bands[i].m_Headway * 60f * scale));
                 }
             }
-            return System.Math.Max(60u, tt.m_Interval);
+            return (uint)System.Math.Max(60f, tt.m_Interval * scale);
         }
     }
 }

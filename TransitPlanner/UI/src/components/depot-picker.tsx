@@ -1,5 +1,5 @@
 import { useValue } from "cs2/api";
-import { Scrollable } from "cs2/ui";
+import { Scrollable, Tooltip } from "cs2/ui";
 import { LocalizedEntityName } from "cs2/l10n";
 import classNames from "classnames";
 import { depots$, preferredDepot$, setPreferredDepot } from "../bindings";
@@ -12,7 +12,8 @@ import panel from "./planner.module.scss";
 // behaviour (cheapest pairing wins); a chosen depot is the only one allowed to send vehicles to
 // the line — if it has none spare the line waits and shows NotEnoughVehicles.
 
-export const DepotPicker = ({ line }: { line: LineRow }) => {
+/** `compact`: one settings row (label + picker, the explanation on hover) instead of a titled section. */
+export const DepotPicker = ({ line, compact = false }: { line: LineRow; compact?: boolean }) => {
     const depots = useValue(depots$.binding);
     const preferred = useValue(preferredDepot$.binding);
     const { Dropdown, DropdownToggle } = vanilla;
@@ -45,6 +46,27 @@ export const DepotPicker = ({ line }: { line: LineRow }) => {
         </div>
     );
 
+    const dropdown = (
+        <Dropdown
+            theme={{ ...vanilla.gameDropdown, dropdownMenu: classNames(vanilla.gameDropdown.dropdownMenu, styles.menuTransparent) }}
+            content={menu}
+        >
+            <DropdownToggle showHint>
+                <div className={styles.toggle}>
+                    <div className={styles.summary}>{chosen ? <LocalizedEntityName value={chosen.name} /> : "Any depot"}</div>
+                </div>
+            </DropdownToggle>
+        </Dropdown>
+    );
+    // One row, like the settings around it: the label, the picker; what it means on hover.
+    if (compact) return (
+        <Tooltip tooltip="Only this depot sends vehicles to the line. If it has none spare the line waits (Not enough vehicles) instead of borrowing from another depot.">
+            <div className={panel.row}>
+                <span className={panel.fieldLabel}>Depot</span>
+                <div className={classNames(styles.host, panel.depotCompact)}>{dropdown}</div>
+            </div>
+        </Tooltip>
+    );
     return (
         <div className={panel.editor}>
             <div className={panel.sectionTitle}>Depot</div>

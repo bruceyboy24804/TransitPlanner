@@ -100,6 +100,15 @@ namespace TransitPlanner.Systems {
         }
 
         /// <inheritdoc/>
+        protected override void OnUpdate() {
+            // Fleet tab bindings only: nothing to refresh while the panel is closed.
+            if (!(m_Planner ??= World.GetOrCreateSystemManaged<TP_PlannerUISystem>()).PanelOpen) return;
+            base.OnUpdate();
+        }
+
+        private TP_PlannerUISystem m_Planner;
+
+        /// <inheritdoc/>
         protected override void OnDestroy() {
             m_PrimaryScratch.Dispose();
             m_SecondaryScratch.Dispose();
@@ -108,7 +117,20 @@ namespace TransitPlanner.Systems {
 
         #region Reads
 
+        // Runs every UI frame and walks every line; cached so a big city does not pay for it each
+        // frame (and the same instance is not re-sent to the UI).
+        private FleetRow[] m_FleetCache;
+        private int        m_FleetFrame = -1;
+        private const int  kFleetEveryFrames = 30;
+
         private FleetRow[] ReadFleet() {
+            var frame = UnityEngine.Time.frameCount;
+            if (m_FleetCache != null && frame - m_FleetFrame < kFleetEveryFrames) return m_FleetCache;
+            m_FleetFrame = frame;
+            return m_FleetCache = ReadFleetNow();
+        }
+
+        private FleetRow[] ReadFleetNow() {
             var em       = EntityManager;
             var entities = m_LineQuery.ToEntityArray(Allocator.Temp);
             var rows     = new List<FleetRow>(entities.Length);
@@ -354,7 +376,6 @@ namespace TransitPlanner.Systems {
                 }
                 Touched(line);
             }
-            m_Log.Debug($"setModels: {lines.Length} line(s), {primary.Length} primary, {secondary.Length} secondary");
         }
 
         /// <summary>Sets a RouteOption policy (PaidTicket / Day / Night / Inactive) on each line.</summary>
@@ -367,7 +388,6 @@ namespace TransitPlanner.Systems {
             foreach (var line in lines) {
                 if (IsLine(line)) m_Policies.SetPolicy(line, policy, active);
             }
-            m_Log.Debug($"setOption: {(RouteOption)option}={active} on {lines.Length} line(s)");
         }
 
         /// <summary>Vanilla refreshes the info panel after a model edit; so do we if it shows this line.</summary>

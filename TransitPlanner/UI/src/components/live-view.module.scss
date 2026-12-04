@@ -1,0 +1,32 @@
+// The Live view, our Ghost.
+.host { display: flex; flex-direction: column; width: 100%; }
+.empty { font-size: 12rem; color: var(--textColorDim); padding: 6rem 0; }
+
+.well { fill: rgba(0, 0, 0, 0.14); }
+.rowLabel { fill: var(--textColor); font-size: 12rem; }
+.head { fill: var(--textColor); font-size: 12rem; font-weight: bold; }
+.headSub { fill: rgba(255, 255, 255, 0.6); font-size: 11rem; }
+.boundary { stroke: rgba(255, 255, 255, 0.3); stroke-width: 1; }
+.range { fill: rgba(98, 230, 95, 0.14); }
+
+.barIn { fill: rgb(98, 230, 95); }
+.barOver { fill: rgb(240, 80, 70); }
+.barUnder { fill: rgb(255, 200, 90); }
+.barNone { fill: rgb(120, 130, 140); }
+.barFleet { fill: rgb(70, 130, 165); }
+.fleetText { fill: rgb(255, 255, 255); font-size: 10rem; }
+
+.line { fill: none; stroke: rgb(255, 255, 255); stroke-width: 1.5; stroke-dasharray: 6 4; }
+.lineActive { fill: none; stroke: var(--accentColorNormal); stroke-width: 2.5; }
+.now { stroke: rgb(98, 230, 95); stroke-width: 2; }
+.axis { fill: rgba(255, 255, 255, 0.55); font-size: 11rem; }
+
+.summaryHead { fill: rgba(255, 255, 255, 0.6); font-size: 11rem; }
+.summaryText { fill: var(--textColor); font-size: 11rem; }
+.summaryIn { fill: rgb(98, 230, 95); font-size: 12rem; }
+.summaryOver { fill: rgb(255, 110, 100); font-size: 12rem; }
+.summaryUnder { fill: rgb(255, 200, 90); font-size: 12rem; }
+
+.tip { display: flex; flex-direction: column; font-size: 12rem; color: rgb(255, 255, 255); }
+.tipTitle { font-weight: bold; }
+.tipHint { color: rgba(255, 255, 255, 0.6); }
