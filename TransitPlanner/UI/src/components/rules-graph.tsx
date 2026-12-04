@@ -542,7 +542,8 @@ const Splitter = ({ width, min, max, sign, onResize }: { width: number; min: num
 /** The slim vertical toolbar's icons: our own SVGs (the game font has no symbols). */
 const TOOL_ICONS: Record<string, JSX.Element> = {
     rule: <><rect x="3" y="8" width="6" height="8" rx="1.5" /><rect x="15" y="8" width="6" height="8" rx="1.5" /><path d="M9 12h6" /></>,
-    add: <><path d="M13 4H8a4 4 0 0 0-4 4v8a4 4 0 0 0 4 4h5" /><path d="M20 4v6" /><path d="M17 17h6M20 14v6" /></>,
+    // A node card (header bar, two ports) with a plus badge at its corner.
+    add: <><rect x="3" y="8" width="13" height="12" rx="2.5" /><path d="M3 12.5h13" /><circle cx="7" cy="16.5" r="0.9" fill="currentColor" /><circle cx="12" cy="16.5" r="0.9" fill="currentColor" /><path d="M19.5 2.5v7M16 6h7" /></>,
     frame: <><rect x="3" y="5" width="18" height="14" rx="2" strokeDasharray="3 2" /><path d="M3 9h18" /></>,
     tidy: <><path d="M4 6h16M4 12h10M4 18h13" /></>,
     fit: <><path d="M4 9V4h5M15 4h5v5M20 15v5h-5M9 20H4v-5" /></>,
