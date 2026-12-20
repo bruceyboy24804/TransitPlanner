@@ -77,6 +77,8 @@ namespace TransitPlanner.Systems {
 
         // Every 16 frames: vanilla's shortest stop is 60, so no visit is missed, at half the cost.
         public override int GetUpdateInterval(SystemUpdatePhase phase) => 16;
+        // Explicit, like the other interval-16 systems here: an automatic offset also moves vanilla's automatic ones.
+        public override int GetUpdateOffset(SystemUpdatePhase phase) => 13;
 
         /// <summary>The line selected in the planner: recorded even without a timetable or waits (set by the planner every UI frame).</summary>
         public Entity FocusLine { get; set; }
