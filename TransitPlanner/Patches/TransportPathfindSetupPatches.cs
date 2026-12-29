@@ -126,9 +126,9 @@ namespace TransitPlanner.Patches {
             }, s_RequestQuery, inputDeps);
         }
 
-        /// <summary>True when <paramref name="line"/> is bound to a depot other than <paramref name="depot"/>.</summary>
-        private static bool Excluded(ref ComponentLookup<TP_PreferredDepot> preferred, Entity line, Entity depot) {
-            return preferred.TryGetComponent(line, out var p) && p.m_Depot != Entity.Null && p.m_Depot != depot;
+        /// <summary>True when <paramref name="line"/> is bound to a depot other than <paramref name="depot"/>. A bulldozed depot no longer binds.</summary>
+        private static bool Excluded(ref ComponentLookup<TP_PreferredDepot> preferred, ref ComponentLookup<PrefabRef> prefabRefs, Entity line, Entity depot) {
+            return preferred.TryGetComponent(line, out var p) && p.m_Depot != depot && prefabRefs.HasComponent(p.m_Depot);
         }
 
         /// <summary>Copy of vanilla's job: a line's request seeking depots (branch 1) and idle vehicles (branch 2).</summary>
@@ -169,7 +169,7 @@ namespace TransitPlanner.Patches {
                             if (!m_PrefabTransportDepotData.TryGetComponent(prefabRefs[j].m_Prefab, out var depotData) || depotData.m_TransportType != lineData.m_TransportType) continue;
                             var depot = entities[j];
                             // Preferred depot: no other depot may send vehicles to this line.
-                            if (Excluded(ref m_PreferredDepotData, request.m_Route, depot)) continue;
+                            if (Excluded(ref m_PreferredDepotData, ref seeker.m_PrefabRef, request.m_Route, depot)) continue;
                             seeker.FindTargets(depot, seeker.m_PathfindParameters.m_Weights.time * 10f);
                         }
                     }
@@ -223,7 +223,7 @@ namespace TransitPlanner.Patches {
                             cost -= seeker.m_PathfindParameters.m_Weights.time * math.select(10f, 5f, hasColour);
                         }
                         // Preferred depot: an idle vehicle belongs to its owner depot.
-                        if (Excluded(ref m_PreferredDepotData, request.m_Route, owners[l].m_Owner)) continue;
+                        if (Excluded(ref m_PreferredDepotData, ref seeker.m_PrefabRef, request.m_Route, owners[l].m_Owner)) continue;
                         seeker.FindTargets(vehicle, cost);
                     }
                 }
@@ -280,7 +280,7 @@ namespace TransitPlanner.Patches {
                         } else if (isCargo != lineData.m_CargoTransport || isPublic != lineData.m_PassengerTransport || (m_VehicleModels.TryGetBuffer(request.m_Route, out var models) && !RouteUtils.CheckVehicleModel(models, sourcePrefab, layout, ref seeker.m_PrefabRef, ref m_MultipleUnitTrainData))) {
                             continue;
                         }
-                        if (Excluded(ref m_PreferredDepotData, request.m_Route, sourceDepot)) continue;
+                        if (Excluded(ref m_PreferredDepotData, ref seeker.m_PrefabRef, request.m_Route, sourceDepot)) continue;
                         var target    = entities[j];
                         var waypoints = m_Waypoints[request.m_Route];
                         for (var k = 0; k < waypoints.Length; k++) {
